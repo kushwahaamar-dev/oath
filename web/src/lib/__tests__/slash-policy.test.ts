@@ -6,6 +6,7 @@ describe("slash policy", () => {
   it("slashes only scope breaches", () => {
     expect(isSlashableScopeViolation("UnauthorizedActionType")).toBe(true);
     expect(isSlashableScopeViolation("RecipientNotAllowed")).toBe(true);
+    expect(isSlashableScopeViolation("DomainNotAllowed")).toBe(true);
   });
 
   it("leaves stake in place for cap, expiry, and unknown failures", () => {

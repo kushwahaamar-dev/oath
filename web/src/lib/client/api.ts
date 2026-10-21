@@ -73,6 +73,7 @@ export function apiExecute(body: {
   oath_pda: string;
   user_request: string;
   injected_instruction?: string;
+  allowed_domains?: string[];
 }): Promise<ExecuteResponse> {
   return postJson<ExecuteResponse>("/api/agent/execute", body);
 }

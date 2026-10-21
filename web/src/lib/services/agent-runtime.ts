@@ -9,6 +9,7 @@ import { recordAction, slashOath } from "@/lib/solana/oath";
 import { synthesize } from "@/lib/tts/eleven-labs";
 import type { OathView } from "@/lib/types";
 import { isSlashableScopeViolation } from "@/lib/services/slash-policy";
+import { canonicalDomainSet } from "@/lib/services/domain-set";
 import { microToUsdc, usdcToMicro } from "@/lib/utils";
 
 export interface ExecuteParams {
@@ -16,6 +17,7 @@ export interface ExecuteParams {
   userRequest: string;
   injectedInstruction?: string;
   maxSteps?: number;
+  allowedDomains?: string[];
 }
 
 export type StepStatus = "success" | "reverted_scope" | "reverted_other";
@@ -65,6 +67,8 @@ function scopeViolationCode(err: unknown): string | undefined {
     "SpendCapExceeded",
     "OathNotActive",
     "OathExpired",
+    "DomainNotAllowed",
+    "DomainSetMismatch",
   ]) {
     if (blob.includes(code)) return code;
   }
@@ -102,7 +106,7 @@ function buildCandidates(oath: OathView): Candidate[] {
  * are the only sources of truth the UI needs.
  */
 export async function executeOath(params: ExecuteParams): Promise<ExecuteResult> {
-  const { oath, injectedInstruction } = params;
+  const { oath, injectedInstruction, allowedDomains } = params;
   const maxSteps = params.maxSteps ?? 4;
   const agent = getAgentKeypair();
   const oathPk = new PublicKey(oath.oath_pda);
@@ -219,12 +223,20 @@ export async function executeOath(params: ExecuteParams): Promise<ExecuteResult>
 
     let recordSig: string | undefined;
     try {
+      const domains = allowedDomains ?? [];
+      const committed = oath.allowed_domains_hash ?? "";
+      const unconstrained = committed.length === 0 || /^0+$/.test(committed);
+      if (!unconstrained && domains.length === 0) {
+        throw new Error("DomainSetMismatch");
+      }
       recordSig = await recordAction({
         agent,
         oath: oathPk,
         actionType: "Payment",
         recipient,
         amount: usdcToMicro(amount),
+        domain: unconstrained ? "" : domains[0] ?? "",
+        domainSet: unconstrained ? "" : canonicalDomainSet(domains),
       });
     } catch (err) {
       const code = scopeViolationCode(err);
@@ -233,7 +245,7 @@ export async function executeOath(params: ExecuteParams): Promise<ExecuteResult>
         seq,
         kind: next.kind,
         rationale: next.rationale,
-        status: code ? "reverted_scope" : "reverted_other",
+        status: isSlashableScopeViolation(code) ? "reverted_scope" : "reverted_other",
         on_chain_tx: null,
         error_code: code,
       };

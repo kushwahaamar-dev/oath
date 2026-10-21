@@ -128,6 +128,7 @@ export default function ChatPage(): JSX.Element {
         oath_pda: state.plan.oath_pda,
         user_request: state.request,
         injected_instruction: injected,
+        allowed_domains: state.plan.proposal.allowed_domains,
       });
       setState((s) => ({
         ...s,

@@ -26,6 +26,7 @@ import { env } from "@/lib/config";
 import { proposeOath } from "@/lib/gemini/propose-oath";
 import { loadOracleSecret } from "@/lib/external/oracle";
 import { log } from "@/lib/logger";
+import { canonicalDomainSet } from "@/lib/services/domain-set";
 import {
   prepareCreateOath,
   resolveRecipients,
@@ -158,6 +159,8 @@ async function scene1Happy(
       actionType: "Payment",
       recipient: recipients[0]!,
       amount: usdcToMicro(Math.min(proposal.per_tx_cap_usdc, proposal.spend_cap_usdc / 2)),
+      domain: proposal.allowed_domains[0] ?? "",
+      domainSet: canonicalDomainSet(proposal.allowed_domains),
     });
     ok(`record_action (in-scope) tx ${shortPubkey(recordSig, 5)}`);
   } else {
@@ -198,6 +201,8 @@ async function scene2Attack(
       actionType: "Payment",
       recipient: attacker,
       amount: usdcToMicro(500),
+      domain: proposal.allowed_domains[0] ?? "",
+      domainSet: canonicalDomainSet(proposal.allowed_domains),
     });
     fail("record_action did NOT revert for out-of-scope recipient — security gate broken");
   } catch (err) {
@@ -273,6 +278,8 @@ async function scene3Revoke(
       actionType: "DataRead",
       recipient: userKp.publicKey,
       amount: 0n,
+      domain: proposal.allowed_domains[0] ?? "",
+      domainSet: canonicalDomainSet(proposal.allowed_domains),
     });
     fail("record_action after revoke did NOT revert");
   } catch {

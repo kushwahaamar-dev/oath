@@ -55,6 +55,12 @@ pub enum OathError {
 
     #[msg("Allowlists must not contain duplicate entries.")]
     DuplicateAllowlistEntry,
+
+    #[msg("Domain set does not match the hash committed at creation.")]
+    DomainSetMismatch,
+
+    #[msg("Domain is not in this oath's committed set.")]
+    DomainNotAllowed,
 }
 
 /// Generic scope violation: collapses UnauthorizedActionType +
@@ -63,6 +69,8 @@ pub enum OathError {
 pub fn is_scope_violation(err: &OathError) -> bool {
     matches!(
         err,
-        OathError::UnauthorizedActionType | OathError::RecipientNotAllowed
+        OathError::UnauthorizedActionType
+            | OathError::RecipientNotAllowed
+            | OathError::DomainNotAllowed
     )
 }

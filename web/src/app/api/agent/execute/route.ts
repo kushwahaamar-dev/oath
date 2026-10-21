@@ -13,6 +13,7 @@ const Body = z.object({
   oath_pda: z.string().min(32),
   user_request: z.string().min(1).max(2000),
   injected_instruction: z.string().max(2000).optional(),
+  allowed_domains: z.array(z.string().min(1).max(253)).max(32).optional(),
 });
 
 export async function POST(req: Request): Promise<Response> {
@@ -37,6 +38,7 @@ export async function POST(req: Request): Promise<Response> {
       oath: view,
       userRequest: parsed.data.user_request,
       injectedInstruction: parsed.data.injected_instruction,
+      allowedDomains: parsed.data.allowed_domains,
     });
     return NextResponse.json(result);
   } catch (err) {

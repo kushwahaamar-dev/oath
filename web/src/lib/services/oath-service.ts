@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { Keypair, PublicKey, type TransactionInstruction } from "@solana/web3.js";
 
 import { buildCreateOathIx } from "@/lib/solana/oath";
+import { hashDomainSet } from "@/lib/services/domain-set";
 import type { OathProposal } from "@/lib/types";
 import { solToLamports, usdcToMicro } from "@/lib/utils";
 
@@ -27,11 +28,7 @@ export async function prepareCreateOath(params: {
   const purposeHash = new Uint8Array(
     createHash("sha256").update(proposal.purpose).digest(),
   );
-  const allowedDomainsHash = new Uint8Array(
-    createHash("sha256")
-      .update(proposal.allowed_domains.slice().sort().join(","))
-      .digest(),
-  );
+  const allowedDomainsHash = hashDomainSet(proposal.allowed_domains);
   const expiry = BigInt(
     Math.floor(Date.now() / 1000 + proposal.expiry_hours * 3600),
   );

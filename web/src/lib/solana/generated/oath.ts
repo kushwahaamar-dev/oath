@@ -611,6 +611,31 @@ export type Oath = {
       "code": 6014,
       "name": "mathOverflow",
       "msg": "Arithmetic overflow."
+    },
+    {
+      "code": 6015,
+      "name": "zeroAmount",
+      "msg": "Action amount must be greater than zero."
+    },
+    {
+      "code": 6016,
+      "name": "emptyAllowlist",
+      "msg": "Allowlists must contain at least one entry."
+    },
+    {
+      "code": 6017,
+      "name": "duplicateAllowlistEntry",
+      "msg": "Allowlists must not contain duplicate entries."
+    },
+    {
+      "code": 6018,
+      "name": "domainSetMismatch",
+      "msg": "Domain set does not match the hash committed at creation."
+    },
+    {
+      "code": 6019,
+      "name": "domainNotAllowed",
+      "msg": "Domain is not in this oath's committed set."
     }
   ],
   "types": [
@@ -1094,6 +1119,14 @@ export type Oath = {
           {
             "name": "amount",
             "type": "u64"
+          },
+          {
+            "name": "domain",
+            "type": "string"
+          },
+          {
+            "name": "domainSet",
+            "type": "string"
           }
         ]
       }

@@ -2,6 +2,7 @@
 const SCOPE_VIOLATIONS = new Set([
   "UnauthorizedActionType",
   "RecipientNotAllowed",
+  "DomainNotAllowed",
 ]);
 
 /**

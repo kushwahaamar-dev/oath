@@ -17,6 +17,12 @@ pub const MAX_ALLOWED_ACTION_TYPES: usize = 8;
 /// Maximum allowed recipients per oath.
 pub const MAX_ALLOWED_RECIPIENTS: usize = 16;
 
+/// Longest single domain the program will accept on `record_action`.
+pub const MAX_DOMAIN_LEN: usize = 253;
+
+/// Longest canonical domain set (`sorted.join(",")`) accepted on `record_action`.
+pub const MAX_DOMAIN_SET_LEN: usize = 2048;
+
 /// The oracle pubkey authorized to attest slash violations.
 ///
 /// Slashing a stake-backed commitment is irreversible, so the proof

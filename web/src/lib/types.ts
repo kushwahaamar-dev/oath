@@ -81,6 +81,7 @@ export const OathViewSchema = z.object({
   stake_vault: z.string(),
   allowed_action_types: z.array(ActionTypeSchema),
   allowed_recipients: z.array(z.string()),
+  allowed_domains_hash: z.string(),
   expiry: z.number(),
   created_at: z.number(),
   status: OathStatusSchema,

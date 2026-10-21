@@ -118,6 +118,8 @@ export async function recordAction(params: {
   actionType: ActionType;
   recipient: PublicKey;
   amount: bigint;
+  domain?: string;
+  domainSet?: string;
 }): Promise<string> {
   const program = getOathProgram(params.agent);
   const sig = await program.methods
@@ -125,6 +127,8 @@ export async function recordAction(params: {
       actionType: actionTypeToVariant(params.actionType),
       recipient: params.recipient,
       amount: new BN(params.amount.toString()),
+      domain: params.domain ?? "",
+      domainSet: params.domainSet ?? "",
     } as never)
     .accounts({
       agent: params.agent.publicKey,
@@ -248,6 +252,7 @@ type RawOathAccount = {
   stakeVault: PublicKey;
   allowedActionTypes: Array<Record<string, unknown>>;
   allowedRecipients: PublicKey[];
+  allowedDomainsHash: number[] | Uint8Array;
   expiry: BN;
   createdAt: BN;
   status: Record<string, unknown>;
@@ -268,6 +273,7 @@ function projectOath(pda: PublicKey, a: RawOathAccount): OathView {
     stake_vault: a.stakeVault.toBase58(),
     allowed_action_types: a.allowedActionTypes.map(actionTypeFromVariant),
     allowed_recipients: a.allowedRecipients.map((p) => p.toBase58()),
+    allowed_domains_hash: Buffer.from(a.allowedDomainsHash ?? []).toString("hex"),
     expiry: a.expiry.toNumber(),
     created_at: a.createdAt.toNumber(),
     status: oathStatusFromVariant(a.status),

@@ -10,6 +10,7 @@ import {
   Transaction,
 } from "@solana/web3.js";
 import { expect } from "chai";
+import { createHash } from "crypto";
 import * as fs from "fs";
 import * as nacl from "tweetnacl";
 
@@ -244,6 +245,8 @@ describe("oath program", () => {
       .recordAction({
         actionType: { apiCall: {} } as any,
         recipient,
+        domain: "",
+        domainSet: "",
         amount: new BN(0),
       })
       .accounts({ agent: agent.publicKey, oath } as any)
@@ -264,6 +267,8 @@ describe("oath program", () => {
         .recordAction({
           actionType: { payment: {} } as any,
           recipient,
+          domain: "",
+          domainSet: "",
           amount: new BN(0),
         })
         .accounts({ agent: agent.publicKey, oath } as any)
@@ -295,6 +300,8 @@ describe("oath program", () => {
       .recordAction({
         actionType: { payment: {} } as any,
         recipient,
+        domain: "",
+        domainSet: "",
         amount: new BN(50_000_000),
       })
       .accounts({ agent: agent.publicKey, oath } as any)
@@ -319,6 +326,8 @@ describe("oath program", () => {
         .recordAction({
           actionType: { payment: {} } as any,
           recipient,
+          domain: "",
+          domainSet: "",
           amount: new BN(1),
         })
         .accounts({ agent: agent.publicKey, oath } as any)
@@ -339,6 +348,8 @@ describe("oath program", () => {
         .recordAction({
           actionType: { payment: {} } as any,
           recipient: attacker.publicKey,
+          domain: "",
+          domainSet: "",
           amount: new BN(1_000),
         })
         .accounts({ agent: agent.publicKey, oath } as any)
@@ -364,6 +375,8 @@ describe("oath program", () => {
         .recordAction({
           actionType: { payment: {} } as any,
           recipient,
+          domain: "",
+          domainSet: "",
           amount: new BN(20_000_000),
         })
         .accounts({ agent: agent.publicKey, oath } as any)
@@ -389,6 +402,8 @@ describe("oath program", () => {
       .recordAction({
         actionType: { payment: {} } as any,
         recipient,
+        domain: "",
+        domainSet: "",
         amount: new BN(60_000_000),
       })
       .accounts({ agent: agent.publicKey, oath } as any)
@@ -401,6 +416,8 @@ describe("oath program", () => {
         .recordAction({
           actionType: { payment: {} } as any,
           recipient,
+          domain: "",
+          domainSet: "",
           amount: new BN(60_000_000),
         })
         .accounts({ agent: agent.publicKey, oath } as any)
@@ -433,6 +450,8 @@ describe("oath program", () => {
         .recordAction({
           actionType: { payment: {} } as any,
           recipient,
+          domain: "",
+          domainSet: "",
           amount: new BN(1),
         })
         .accounts({ agent: agent.publicKey, oath } as any)
@@ -460,6 +479,8 @@ describe("oath program", () => {
         .recordAction({
           actionType: { payment: {} } as any,
           recipient,
+          domain: "",
+          domainSet: "",
           amount: new BN(1),
         })
         .accounts({ agent: agent.publicKey, oath } as any)
@@ -599,6 +620,44 @@ describe("oath program", () => {
       const joined =
         logs.join("\n") + "\n" + String((err as any)?.message ?? err);
       expect(joined).to.match(/InvalidSlashProof|custom program error/);
+    }
+  });
+
+  it("record_action: enforces the committed domain set", async () => {
+    const recipient = Keypair.generate().publicKey;
+    const domainSet = ["api.example.com", "places.googleapis.com"].sort().join(",");
+    const hash = Array.from(createHash("sha256").update(domainSet).digest());
+    const { oath } = await createOath(
+      argsWithRecipient(recipient, { allowedDomainsHash: hash }),
+    );
+
+    await program.methods
+      .recordAction({
+        actionType: { payment: {} } as any,
+        recipient,
+        domain: "api.example.com",
+        domainSet,
+        amount: new BN(1_000),
+      })
+      .accounts({ agent: agent.publicKey, oath } as any)
+      .signers([agent])
+      .rpc();
+
+    try {
+      await program.methods
+        .recordAction({
+          actionType: { payment: {} } as any,
+          recipient,
+          domain: "evil.example",
+          domainSet,
+          amount: new BN(1_000),
+        })
+        .accounts({ agent: agent.publicKey, oath } as any)
+        .signers([agent])
+        .rpc();
+      expect.fail("expected DomainNotAllowed");
+    } catch (err) {
+      expect(errorCodeOf(err)).to.equal("DomainNotAllowed");
     }
   });
 
