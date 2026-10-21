@@ -8,6 +8,7 @@ import { loadKeypair } from "@/lib/solana/client";
 import { recordAction, slashOath } from "@/lib/solana/oath";
 import { synthesize } from "@/lib/tts/eleven-labs";
 import type { OathView } from "@/lib/types";
+import { isSlashableScopeViolation } from "@/lib/services/slash-policy";
 import { microToUsdc, usdcToMicro } from "@/lib/utils";
 
 export interface ExecuteParams {
@@ -238,16 +239,23 @@ export async function executeOath(params: ExecuteParams): Promise<ExecuteResult>
       };
       steps.push(step);
 
-      const slashTx = await tryAutoSlash({
-        oath: oathPk,
-        user: userPk,
-        vault: vaultPk,
-        violationSigSource:
-          (err as SendTransactionError)?.toString?.() ?? String(err),
-      });
-      finalMessage = code
+      const slashable = isSlashableScopeViolation(code);
+      const slashTx = slashable
+        ? await tryAutoSlash({
+            oath: oathPk,
+            user: userPk,
+            vault: vaultPk,
+            violationSigSource:
+              (err as SendTransactionError)?.toString?.() ?? String(err),
+          })
+        : undefined;
+      finalMessage = slashTx
         ? `Violation caught on-chain (${code}). Stake slashed.`
-        : `Agent action failed.`;
+        : slashable
+          ? `Scope violation (${code}). Slash did not land. Stake left in place.`
+          : code
+            ? `Agent action rejected (${code}). Stake left in place.`
+            : `Agent action failed. Stake left in place.`;
       return {
         steps,
         final_message: finalMessage,

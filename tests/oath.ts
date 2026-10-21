@@ -207,6 +207,51 @@ describe("oath program", () => {
     }
   });
 
+  it("rejects an oath with an empty recipient allowlist", async () => {
+    const args = argsWithRecipient(Keypair.generate().publicKey, {
+      allowedRecipients: [],
+    });
+    try {
+      await createOath(args);
+      expect.fail("expected EmptyAllowlist revert");
+    } catch (err) {
+      expect(errorCodeOf(err)).to.equal("EmptyAllowlist");
+    }
+  });
+
+  it("rejects an oath with a duplicate recipient", async () => {
+    const recipient = Keypair.generate().publicKey;
+    const args = argsWithRecipient(recipient, {
+      allowedRecipients: [recipient, recipient],
+    });
+    try {
+      await createOath(args);
+      expect.fail("expected DuplicateAllowlistEntry revert");
+    } catch (err) {
+      expect(errorCodeOf(err)).to.equal("DuplicateAllowlistEntry");
+    }
+  });
+
+  it("record_action: reverts on a zero amount", async () => {
+    const recipient = Keypair.generate().publicKey;
+    const { oath } = await createOath(argsWithRecipient(recipient));
+
+    try {
+      await program.methods
+        .recordAction({
+          actionType: { payment: {} } as any,
+          recipient,
+          amount: new BN(0),
+        })
+        .accounts({ agent: agent.publicKey, oath } as any)
+        .signers([agent])
+        .rpc();
+      expect.fail("expected ZeroAmount");
+    } catch (err) {
+      expect(errorCodeOf(err)).to.equal("ZeroAmount");
+    }
+  });
+
   it("rejects oath with expiry in the past", async () => {
     const args = argsWithRecipient(Keypair.generate().publicKey, {
       expiry: new BN(Math.floor(Date.now() / 1000) - 10),

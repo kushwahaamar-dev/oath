@@ -72,12 +72,30 @@ pub fn handler(ctx: Context<CreateOath>, args: CreateOathArgs) -> Result<()> {
         OathError::PurposeUriTooLong
     );
     require!(
-        args.allowed_action_types.len() <= MAX_ALLOWED_ACTION_TYPES,
-        OathError::TooManyActionTypes
+        !args.allowed_action_types.is_empty()
+            && args.allowed_action_types.len() <= MAX_ALLOWED_ACTION_TYPES,
+        if args.allowed_action_types.is_empty() {
+            OathError::EmptyAllowlist
+        } else {
+            OathError::TooManyActionTypes
+        }
     );
     require!(
-        args.allowed_recipients.len() <= MAX_ALLOWED_RECIPIENTS,
-        OathError::TooManyRecipients
+        !args.allowed_recipients.is_empty()
+            && args.allowed_recipients.len() <= MAX_ALLOWED_RECIPIENTS,
+        if args.allowed_recipients.is_empty() {
+            OathError::EmptyAllowlist
+        } else {
+            OathError::TooManyRecipients
+        }
+    );
+    require!(
+        !has_duplicates(&args.allowed_action_types),
+        OathError::DuplicateAllowlistEntry
+    );
+    require!(
+        !has_duplicates(&args.allowed_recipients),
+        OathError::DuplicateAllowlistEntry
     );
 
     let now = Clock::get()?.unix_timestamp;
@@ -128,4 +146,15 @@ pub fn handler(ctx: Context<CreateOath>, args: CreateOathArgs) -> Result<()> {
     });
 
     Ok(())
+}
+
+fn has_duplicates<T: PartialEq>(items: &[T]) -> bool {
+    for i in 0..items.len() {
+        for j in (i + 1)..items.len() {
+            if items[i] == items[j] {
+                return true;
+            }
+        }
+    }
+    false
 }

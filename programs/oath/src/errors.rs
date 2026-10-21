@@ -46,6 +46,15 @@ pub enum OathError {
 
     #[msg("Arithmetic overflow.")]
     MathOverflow,
+
+    #[msg("Action amount must be greater than zero.")]
+    ZeroAmount,
+
+    #[msg("Allowlists must contain at least one entry.")]
+    EmptyAllowlist,
+
+    #[msg("Allowlists must not contain duplicate entries.")]
+    DuplicateAllowlistEntry,
 }
 
 /// Generic scope violation: collapses UnauthorizedActionType +
