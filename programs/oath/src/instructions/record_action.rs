@@ -30,7 +30,15 @@ pub fn handler(ctx: Context<RecordAction>, args: RecordActionArgs) -> Result<()>
     // fast and also the most common cause of expected reverts.
     require!(oath.status == OathStatus::Active, OathError::OathNotActive);
     require!(now < oath.expiry, OathError::OathExpired);
-    require!(args.amount > 0, OathError::ZeroAmount);
+    // A payment that moves nothing is not a payment. Reads and API calls
+    // are allowed to record a zero amount.
+    let moves_value = matches!(
+        args.action_type,
+        ActionType::Payment | ActionType::TokenTransfer
+    );
+    if moves_value {
+        require!(args.amount > 0, OathError::ZeroAmount);
+    }
 
     // Scope checks.
     require!(

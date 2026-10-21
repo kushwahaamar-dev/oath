@@ -232,7 +232,30 @@ describe("oath program", () => {
     }
   });
 
-  it("record_action: reverts on a zero amount", async () => {
+  it("record_action: allows a zero-amount api call", async () => {
+    const recipient = Keypair.generate().publicKey;
+    const { oath } = await createOath(
+      argsWithRecipient(recipient, {
+        allowedActionTypes: [{ apiCall: {} }],
+      }),
+    );
+
+    await program.methods
+      .recordAction({
+        actionType: { apiCall: {} } as any,
+        recipient,
+        amount: new BN(0),
+      })
+      .accounts({ agent: agent.publicKey, oath } as any)
+      .signers([agent])
+      .rpc();
+
+    const a = await program.account.oath.fetch(oath);
+    expect(a.actionCount).to.equal(1);
+    expect(a.spent.toString()).to.equal("0");
+  });
+
+  it("record_action: reverts on a zero-amount payment", async () => {
     const recipient = Keypair.generate().publicKey;
     const { oath } = await createOath(argsWithRecipient(recipient));
 
