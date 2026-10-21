@@ -132,15 +132,8 @@ npm run demo:smoke           # runs all 3 scenes against live devnet
 Requires funded keypairs at `hook/keys/{user,agent}.json`. The script
 auto-rebalances from the user wallet between scenes. Expect ~12s total.
 
-### Optional: populate the reputation dashboard
-
-With `MONGODB_URI` set in `web/.env.local`:
-
-```bash
-npm run seed:mongo
-```
-
-Seeds five historical fulfilled oaths for the canonical agent.
+Reputation is read from oath accounts on the cluster. There is no
+off-chain seed step.
 
 ---
 
@@ -150,9 +143,9 @@ Seeds five historical fulfilled oaths for the canonical agent.
 |---|---|---|
 | Solana txs & Oath PDA storage | **real** | devnet |
 | SOL stake escrow via system-owned PDA | **real** | devnet |
-| Agent brain (propose + plan) | **real** when `GEMINI_API_KEY` set; deterministic fallback otherwise | Gemini 1.5 |
-| Restaurant data | **real** when `GOOGLE_PLACES_API_KEY` set; 3 fixtures otherwise | Places API (New) |
-| Audit trail + reputation | **real** when `MONGODB_URI` set; no-op otherwise | Atlas |
+| Agent brain (propose + plan) | **real** when `GEMINI_API_KEY` set; deterministic fallback otherwise | Gemini 2.5 Flash |
+| Restaurant data | fixtures derived from the oath's recipient allowlist | no Places client in this tree |
+| Audit trail + reputation | **real**, read from oath accounts | Solana RPC |
 | Agent voice narration | **real** when `ELEVENLABS_API_KEY` set; disabled otherwise | ElevenLabs |
 | Wallet signatures | **real** | Phantom on devnet |
 | x402 payment gating | **real** pattern, mock facilitator | our `/api/x402/book` |
@@ -166,7 +159,7 @@ Hit `/api/health` at runtime for the current feature matrix:
   "ok": true,
   "cluster": "devnet",
   "program_id": "2Uvqbnt6kiaB7Y3AHhtS2FLWRFrJweRebtErSQE2kPmy",
-  "features": { "gemini": false, "mongo": false, "elevenLabs": false, "googlePlaces": false }
+  "features": { "gemini": false, "elevenLabs": false }
 }
 ```
 
@@ -179,7 +172,7 @@ programs/oath/          # Anchor program (Rust)
   src/
     lib.rs              # program entrypoint
     state.rs            # Oath, OathStatus, ActionType
-    errors.rs           # OathError (15 typed errors)
+    errors.rs           # OathError (20 typed errors)
     events.rs           # ActionRecorded, OathSlashed, …
     constants.rs        # PDA seeds, trusted oracle pubkey
     vault.rs            # PDA-signed lamport drain helper
@@ -192,7 +185,7 @@ web/                    # Next.js 14 app (app router)
     chat/page.tsx       # end-to-end demo flow (Scenes 1 & 2)
     oath/[id]/page.tsx  # oath detail + revoke button (Scene 3)
     agents/[pubkey]/page.tsx  # reputation profile (closing slide)
-    dashboard/page.tsx  # live oath + violation feed (Mongo-backed)
+    dashboard/page.tsx  # live oath feed from program accounts
     api/
       agent/plan        # Gemini → OathProposal + partial-signed tx
       agent/execute     # agent loop: plan → record_action → tool → log
@@ -216,13 +209,11 @@ web/                    # Next.js 14 app (app router)
     config.ts           # zod-validated env, placeholder-tolerant
     solana/             # typed Anchor client, PDA helpers, tx builders
     gemini/             # propose-oath + plan-next-action (JSON schema mode)
-    mongo/              # typed collections + idempotent indexes
     tts/                # ElevenLabs TTS wrapper
-    external/           # Places, x402 parser, oracle attestation
-    services/           # oath-service, agent-runtime, reputation
+    external/           # x402 parser, oracle attestation
+    services/           # oath-service, agent-runtime, reputation, domain set
   src/scripts/
     demo-smoke.ts       # runs Scenes 1–3 server-side against devnet
-    seed-mongo.ts       # seeds historical oaths for reputation page
 
 keys/                   # local devnet keypairs (gitignored)
 scripts/                # deploy-devnet.sh and friends
@@ -234,9 +225,8 @@ scripts/                # deploy-devnet.sh and friends
 
 | Bounty | How Oath uses it |
 |---|---|
-| **Solana** | Entire enforcement layer — Anchor program, SOL stake escrow, on-chain scope check, Ed25519-verified slashing, x402 payment gate |
+| **Solana** | Entire enforcement layer — Anchor program, SOL stake escrow, on-chain scope check, domain-set check, Ed25519-verified slashing |
 | **Gemini** | `responseSchema`-validated OathProposal, tool-calling for next-action planning, structured JSON at every boundary |
-| **MongoDB Atlas** | Oath mirror, action log, violation forensics, reputation graph — typed collections with idempotent indexes |
 | **ElevenLabs** | Voice narration of every oath before signing (base64 MP3 streamed from the plan endpoint) |
 | **GoDaddy** | Ready for `oath.fi` / similar when registered |
 
