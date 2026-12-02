@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Pre-commitment and enforcement protocol for AI agents.",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "scripts": {
     "test": "anchor test",
     "test:quick": "npx ts-mocha -p ./tsconfig.json -t 1000000 tests/**/*.ts",
