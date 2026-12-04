@@ -4,7 +4,7 @@ import { ExternalLink } from "lucide-react";
 import { PublicKey } from "@solana/web3.js";
 
 import { explorerAddress } from "@/lib/explorer";
-import { RevokeButton } from "@/components/revoke-button";
+import { OathLifecycleActions } from "@/components/oath-lifecycle-actions";
 import { SiteHeader } from "@/components/site-header";
 import { Badge } from "@/components/ui/badge";
 import { env } from "@/lib/config";
@@ -123,7 +123,11 @@ export default async function OathDetailPage({
             {/* Parties */}
             <div className="grid grid-cols-1 divide-y divide-white/5 border-b border-white/10 md:grid-cols-2 md:divide-x md:divide-y-0">
               <Party role="User · beneficiary" pubkey={view.user_pubkey} />
-              <Party role="Agent · bound party" pubkey={view.agent_pubkey} />
+              <Party
+                role="Agent · bound party"
+                pubkey={view.agent_pubkey}
+                href={`/agents/${view.agent_pubkey}`}
+              />
             </div>
 
             {/* Scope */}
@@ -176,14 +180,13 @@ export default async function OathDetailPage({
               />
             </div>
 
-            {/* Revoke */}
+            {/* Lifecycle actions */}
             {view.status === "Active" ? (
-              <div className="flex items-center justify-between gap-3 border-t border-white/10 px-6 py-4">
-                <div className="font-ui text-sm text-muted-foreground">
-                  Only the user can end this oath early. Stake returns to the agent.
-                </div>
-                <RevokeButton oathPda={view.oath_pda} userPubkey={view.user_pubkey} />
-              </div>
+              <OathLifecycleActions
+                oathPda={view.oath_pda}
+                userPubkey={view.user_pubkey}
+                isExpired={expiringIn === 0}
+              />
             ) : null}
           </section>
         </div>
@@ -226,14 +229,18 @@ function Cell({
   );
 }
 
-function Party({ role, pubkey }: { role: string; pubkey: string }): JSX.Element {
-  return (
-    <a
-      href={explorerAddress(pubkey)}
-      target="_blank"
-      rel="noreferrer"
-      className="group flex flex-col gap-2 px-5 py-4 transition hover:bg-background/30"
-    >
+function Party({
+  role,
+  pubkey,
+  href,
+}: {
+  role: string;
+  pubkey: string;
+  href?: string;
+}): JSX.Element {
+  const isInternal = Boolean(href);
+  const content = (
+    <>
       <div className="font-mono text-[10px] uppercase tracking-[0.28em] text-muted-foreground">
         {role}
       </div>
@@ -243,6 +250,26 @@ function Party({ role, pubkey }: { role: string; pubkey: string }): JSX.Element 
         </span>
         <ExternalLink className="h-3 w-3 text-muted-foreground transition group-hover:text-foreground" />
       </div>
+    </>
+  );
+  if (isInternal && href) {
+    return (
+      <Link
+        href={href}
+        className="group flex flex-col gap-2 px-5 py-4 transition hover:bg-background/30"
+      >
+        {content}
+      </Link>
+    );
+  }
+  return (
+    <a
+      href={explorerAddress(pubkey)}
+      target="_blank"
+      rel="noreferrer"
+      className="group flex flex-col gap-2 px-5 py-4 transition hover:bg-background/30"
+    >
+      {content}
     </a>
   );
 }

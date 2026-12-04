@@ -241,6 +241,77 @@ export async function buildRevokeIx(params: {
     .instruction();
 }
 
+export async function buildFulfillIx(params: {
+  user: PublicKey;
+  oath: PublicKey;
+  agent: PublicKey;
+  vault: PublicKey;
+}): Promise<TransactionInstruction> {
+  const program = getOathProgram();
+  return program.methods
+    .fulfillOath()
+    .accounts({
+      user: params.user,
+      oath: params.oath,
+      agent: params.agent,
+      stakeVault: params.vault,
+      systemProgram: SystemProgram.programId,
+    } as never)
+    .instruction();
+}
+
+export async function buildExpireIx(params: {
+  keeper: PublicKey;
+  oath: PublicKey;
+  agent: PublicKey;
+  vault: PublicKey;
+}): Promise<TransactionInstruction> {
+  const program = getOathProgram();
+  return program.methods
+    .expireOath()
+    .accounts({
+      keeper: params.keeper,
+      oath: params.oath,
+      agent: params.agent,
+      stakeVault: params.vault,
+      config: null,
+      systemProgram: SystemProgram.programId,
+    } as never)
+    .instruction();
+}
+
+export async function buildExtendIx(params: {
+  user: PublicKey;
+  oath: PublicKey;
+  newExpiry?: number | null;
+  newSpendCap?: bigint | null;
+  newPerTxCap?: bigint | null;
+  additionalRecipients?: PublicKey[];
+}): Promise<TransactionInstruction> {
+  const program = getOathProgram();
+  return program.methods
+    .extendOath({
+      newExpiry:
+        params.newExpiry !== undefined && params.newExpiry !== null
+          ? new BN(params.newExpiry)
+          : null,
+      newSpendCap:
+        params.newSpendCap !== undefined && params.newSpendCap !== null
+          ? new BN(params.newSpendCap.toString())
+          : null,
+      newPerTxCap:
+        params.newPerTxCap !== undefined && params.newPerTxCap !== null
+          ? new BN(params.newPerTxCap.toString())
+          : null,
+      additionalRecipients: params.additionalRecipients ?? [],
+    } as never)
+    .accounts({
+      user: params.user,
+      oath: params.oath,
+    } as never)
+    .instruction();
+}
+
 type RawOathAccount = {
   user: PublicKey;
   agent: PublicKey;

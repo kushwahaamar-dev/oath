@@ -10,6 +10,7 @@ const NAV = [
   { href: "/", label: "home" },
   { href: "/chat", label: "demo" },
   { href: "/dashboard", label: "dashboard" },
+  { href: "/docs", label: "docs" },
 ];
 
 export function SiteHeader({ programId }: { programId: string }): JSX.Element {
