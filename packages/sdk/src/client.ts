@@ -1,4 +1,5 @@
-import { AnchorProvider, BN, Program, type Idl, type Wallet } from "@coral-xyz/anchor";
+import anchor, { type Idl, type Wallet } from "@coral-xyz/anchor";
+const { AnchorProvider, BN, Program } = anchor;
 import {
   Connection,
   Keypair,
@@ -110,21 +111,21 @@ function toOathView(pda: PublicKey, raw: Record<string, any>): OathAccountView {
     oathPda: pda,
     user: raw.user as PublicKey,
     agent: raw.agent as PublicKey,
-    oathId: BigInt((raw.oathId as BN).toString()),
+    oathId: BigInt((raw.oathId as anchor.BN).toString()),
     purposeHash: Uint8Array.from(raw.purposeHash as number[]),
     purposeUri: raw.purposeUri as string,
-    spendCap: BigInt((raw.spendCap as BN).toString()),
-    spent: BigInt((raw.spent as BN).toString()),
-    perTxCap: BigInt((raw.perTxCap as BN).toString()),
-    stakeAmount: BigInt((raw.stakeAmount as BN).toString()),
+    spendCap: BigInt((raw.spendCap as anchor.BN).toString()),
+    spent: BigInt((raw.spent as anchor.BN).toString()),
+    perTxCap: BigInt((raw.perTxCap as anchor.BN).toString()),
+    stakeAmount: BigInt((raw.stakeAmount as anchor.BN).toString()),
     stakeVault: raw.stakeVault as PublicKey,
     allowedActionTypes: (raw.allowedActionTypes as Record<string, unknown>[]).map(
       parseActionType,
     ),
     allowedRecipients: raw.allowedRecipients as PublicKey[],
     allowedDomainsHash: Uint8Array.from(raw.allowedDomainsHash as number[]),
-    expiry: (raw.expiry as BN).toNumber(),
-    createdAt: (raw.createdAt as BN).toNumber(),
+    expiry: (raw.expiry as anchor.BN).toNumber(),
+    createdAt: (raw.createdAt as anchor.BN).toNumber(),
     status: parseOathStatus(raw.status as Record<string, unknown>),
     actionCount: raw.actionCount as number,
     bump: raw.bump as number,
@@ -141,7 +142,7 @@ export interface OathClientConfig {
 export class OathClient {
   readonly connection: Connection;
   readonly programId: PublicKey;
-  private readonly program: Program<Idl>;
+  private readonly program: anchor.Program<Idl>;
 
   constructor(config: OathClientConfig) {
     this.connection = config.connection;
