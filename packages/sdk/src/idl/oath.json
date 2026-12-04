@@ -1,0 +1,2276 @@
+{
+  "address": "2Uvqbnt6kiaB7Y3AHhtS2FLWRFrJweRebtErSQE2kPmy",
+  "metadata": {
+    "name": "oath",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Created with Anchor"
+  },
+  "instructions": [
+    {
+      "name": "close_oath",
+      "docs": [
+        "User-initiated rent reclamation on terminal oaths with empty vaults."
+      ],
+      "discriminator": [
+        182,
+        23,
+        110,
+        114,
+        79,
+        79,
+        45,
+        12
+      ],
+      "accounts": [
+        {
+          "name": "user",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "oath"
+          ]
+        },
+        {
+          "name": "oath",
+          "writable": true
+        },
+        {
+          "name": "stake_vault",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "oath"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "create_oath",
+      "docs": [
+        "Create a new oath. Both the user and the agent must sign."
+      ],
+      "discriminator": [
+        18,
+        53,
+        143,
+        138,
+        106,
+        66,
+        255,
+        195
+      ],
+      "accounts": [
+        {
+          "name": "user",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "agent",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "oath",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  97,
+                  116,
+                  104
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "user"
+              },
+              {
+                "kind": "account",
+                "path": "agent"
+              },
+              {
+                "kind": "arg",
+                "path": "args.oath_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "stake_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "oath"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "CreateOathArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "delegate_oath",
+      "docs": [
+        "Delegate a strictly narrower recursive sub-oath from an authorized agent to a sub-agent."
+      ],
+      "discriminator": [
+        252,
+        81,
+        175,
+        113,
+        49,
+        253,
+        50,
+        67
+      ],
+      "accounts": [
+        {
+          "name": "delegator",
+          "docs": [
+            "The parent oath's agent, acting as the authorizing delegator of the child oath."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "sub_agent",
+          "docs": [
+            "The sub-agent receiving the narrowed sub-oath and posting its own stake."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "parent_oath"
+        },
+        {
+          "name": "parent_delegation",
+          "docs": [
+            "Optional delegation link of the parent oath, used to enforce max delegation depth."
+          ],
+          "optional": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "parent_oath"
+              }
+            ]
+          }
+        },
+        {
+          "name": "child_oath",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  97,
+                  116,
+                  104
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "delegator"
+              },
+              {
+                "kind": "account",
+                "path": "sub_agent"
+              },
+              {
+                "kind": "arg",
+                "path": "args.oath_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "child_stake_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "child_oath"
+              }
+            ]
+          }
+        },
+        {
+          "name": "delegation_link",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "child_oath"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "CreateOathArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "expire_oath",
+      "docs": [
+        "Permissionless expiry settlement after expiry timestamp."
+      ],
+      "discriminator": [
+        229,
+        207,
+        133,
+        102,
+        85,
+        31,
+        242,
+        161
+      ],
+      "accounts": [
+        {
+          "name": "keeper",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "oath",
+          "writable": true
+        },
+        {
+          "name": "agent",
+          "writable": true,
+          "relations": [
+            "oath"
+          ]
+        },
+        {
+          "name": "stake_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "oath"
+              }
+            ]
+          }
+        },
+        {
+          "name": "config",
+          "optional": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "extend_oath",
+      "docs": [
+        "User-signed extension of expiry, spend caps, or whitelisted recipients."
+      ],
+      "discriminator": [
+        42,
+        250,
+        213,
+        156,
+        204,
+        76,
+        250,
+        245
+      ],
+      "accounts": [
+        {
+          "name": "user",
+          "signer": true,
+          "relations": [
+            "oath"
+          ]
+        },
+        {
+          "name": "oath",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "ExtendOathArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "fulfill_oath",
+      "docs": [
+        "User-initiated happy-path close. Stake returns to agent."
+      ],
+      "discriminator": [
+        182,
+        44,
+        204,
+        190,
+        123,
+        246,
+        104,
+        14
+      ],
+      "accounts": [
+        {
+          "name": "user",
+          "signer": true,
+          "relations": [
+            "oath"
+          ]
+        },
+        {
+          "name": "oath",
+          "writable": true
+        },
+        {
+          "name": "agent",
+          "writable": true,
+          "relations": [
+            "oath"
+          ]
+        },
+        {
+          "name": "stake_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "oath"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "initialize_config",
+      "docs": [
+        "Initialize singleton protocol configuration (authority, oracle, keeper fee)."
+      ],
+      "discriminator": [
+        208,
+        127,
+        21,
+        1,
+        194,
+        190,
+        196,
+        70
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "InitializeConfigArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "record_action",
+      "docs": [
+        "Pre-commit an intended agent action. Reverts on scope or cap violation."
+      ],
+      "discriminator": [
+        153,
+        153,
+        235,
+        171,
+        52,
+        54,
+        196,
+        145
+      ],
+      "accounts": [
+        {
+          "name": "agent",
+          "signer": true,
+          "relations": [
+            "oath"
+          ]
+        },
+        {
+          "name": "oath",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "RecordActionArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "record_action_with_domain",
+      "docs": [
+        "Pre-commit an intended agent action with on-chain SHA-256 Merkle domain verification."
+      ],
+      "discriminator": [
+        105,
+        199,
+        183,
+        81,
+        91,
+        74,
+        110,
+        226
+      ],
+      "accounts": [
+        {
+          "name": "agent",
+          "signer": true,
+          "relations": [
+            "oath"
+          ]
+        },
+        {
+          "name": "oath",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "RecordActionWithDomainArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "register_agent",
+      "docs": [
+        "Register or update an on-chain AgentProfile identity and reputation PDA."
+      ],
+      "discriminator": [
+        135,
+        157,
+        66,
+        195,
+        2,
+        113,
+        175,
+        30
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "agent",
+          "signer": true
+        },
+        {
+          "name": "agent_profile",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  103,
+                  101,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "agent"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "RegisterAgentArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "revoke_oath",
+      "docs": [
+        "User-initiated revocation. Status -> Revoked and stake returns to agent."
+      ],
+      "discriminator": [
+        29,
+        115,
+        17,
+        59,
+        16,
+        58,
+        93,
+        242
+      ],
+      "accounts": [
+        {
+          "name": "user",
+          "signer": true,
+          "relations": [
+            "oath"
+          ]
+        },
+        {
+          "name": "oath",
+          "writable": true
+        },
+        {
+          "name": "agent",
+          "docs": [
+            "`has_one = agent` on the oath account."
+          ],
+          "writable": true,
+          "relations": [
+            "oath"
+          ]
+        },
+        {
+          "name": "stake_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "oath"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "slash",
+      "docs": [
+        "Permissionless slash with oracle Ed25519 attestation. Moves full vault to user."
+      ],
+      "discriminator": [
+        204,
+        141,
+        18,
+        161,
+        8,
+        177,
+        92,
+        142
+      ],
+      "accounts": [
+        {
+          "name": "slasher",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "oath",
+          "writable": true
+        },
+        {
+          "name": "user",
+          "writable": true,
+          "relations": [
+            "oath"
+          ]
+        },
+        {
+          "name": "stake_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "oath"
+              }
+            ]
+          }
+        },
+        {
+          "name": "instructions_sysvar",
+          "docs": [
+            "caller cannot substitute a crafted account."
+          ],
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "config",
+          "optional": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "SlashArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "update_config",
+      "docs": [
+        "Update singleton protocol configuration (authority-only)."
+      ],
+      "discriminator": [
+        29,
+        158,
+        252,
+        191,
+        10,
+        83,
+        219,
+        99
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "UpdateConfigArgs"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "AgentProfile",
+      "discriminator": [
+        60,
+        227,
+        42,
+        24,
+        0,
+        87,
+        86,
+        205
+      ]
+    },
+    {
+      "name": "DelegationLink",
+      "discriminator": [
+        51,
+        25,
+        139,
+        198,
+        194,
+        4,
+        196,
+        209
+      ]
+    },
+    {
+      "name": "Oath",
+      "discriminator": [
+        222,
+        97,
+        48,
+        50,
+        185,
+        60,
+        175,
+        24
+      ]
+    },
+    {
+      "name": "ProtocolConfig",
+      "discriminator": [
+        207,
+        91,
+        250,
+        28,
+        152,
+        179,
+        215,
+        209
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "ActionRecorded",
+      "discriminator": [
+        115,
+        16,
+        23,
+        116,
+        227,
+        176,
+        247,
+        96
+      ]
+    },
+    {
+      "name": "ActionRejected",
+      "discriminator": [
+        3,
+        35,
+        59,
+        10,
+        118,
+        29,
+        59,
+        83
+      ]
+    },
+    {
+      "name": "AgentRegistered",
+      "discriminator": [
+        191,
+        78,
+        217,
+        54,
+        232,
+        100,
+        189,
+        85
+      ]
+    },
+    {
+      "name": "ConfigUpdated",
+      "discriminator": [
+        40,
+        241,
+        230,
+        122,
+        11,
+        19,
+        198,
+        194
+      ]
+    },
+    {
+      "name": "DomainActionRecorded",
+      "discriminator": [
+        205,
+        11,
+        168,
+        161,
+        240,
+        103,
+        4,
+        14
+      ]
+    },
+    {
+      "name": "OathClosed",
+      "discriminator": [
+        215,
+        66,
+        54,
+        178,
+        95,
+        178,
+        153,
+        62
+      ]
+    },
+    {
+      "name": "OathCreated",
+      "discriminator": [
+        165,
+        157,
+        51,
+        209,
+        94,
+        123,
+        115,
+        117
+      ]
+    },
+    {
+      "name": "OathDelegated",
+      "discriminator": [
+        40,
+        208,
+        50,
+        207,
+        12,
+        245,
+        226,
+        176
+      ]
+    },
+    {
+      "name": "OathExpiredEvent",
+      "discriminator": [
+        121,
+        199,
+        165,
+        199,
+        54,
+        234,
+        188,
+        46
+      ]
+    },
+    {
+      "name": "OathExtended",
+      "discriminator": [
+        185,
+        147,
+        151,
+        255,
+        129,
+        47,
+        107,
+        90
+      ]
+    },
+    {
+      "name": "OathFulfilled",
+      "discriminator": [
+        207,
+        19,
+        109,
+        61,
+        88,
+        183,
+        131,
+        232
+      ]
+    },
+    {
+      "name": "OathRevoked",
+      "discriminator": [
+        192,
+        8,
+        224,
+        244,
+        77,
+        60,
+        6,
+        159
+      ]
+    },
+    {
+      "name": "OathSlashed",
+      "discriminator": [
+        23,
+        151,
+        200,
+        36,
+        91,
+        63,
+        52,
+        44
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "UnauthorizedActionType",
+      "msg": "Action type is not in this oath's allowed list."
+    },
+    {
+      "code": 6001,
+      "name": "RecipientNotAllowed",
+      "msg": "Recipient is not in this oath's whitelist."
+    },
+    {
+      "code": 6002,
+      "name": "PerTxCapExceeded",
+      "msg": "Requested amount exceeds the per-transaction cap."
+    },
+    {
+      "code": 6003,
+      "name": "SpendCapExceeded",
+      "msg": "Cumulative spend would exceed this oath's spend cap."
+    },
+    {
+      "code": 6004,
+      "name": "OathExpired",
+      "msg": "Oath has expired."
+    },
+    {
+      "code": 6005,
+      "name": "OathNotActive",
+      "msg": "Oath is not active."
+    },
+    {
+      "code": 6006,
+      "name": "OathNotExpired",
+      "msg": "Oath has not yet expired."
+    },
+    {
+      "code": 6007,
+      "name": "ZeroStake",
+      "msg": "Stake amount must be greater than zero."
+    },
+    {
+      "code": 6008,
+      "name": "InvalidCaps",
+      "msg": "Per-tx cap cannot exceed spend cap."
+    },
+    {
+      "code": 6009,
+      "name": "ExpiryInPast",
+      "msg": "Expiry must be in the future."
+    },
+    {
+      "code": 6010,
+      "name": "TooManyActionTypes",
+      "msg": "Too many allowed action types (max 8)."
+    },
+    {
+      "code": 6011,
+      "name": "TooManyRecipients",
+      "msg": "Too many allowed recipients (max 16)."
+    },
+    {
+      "code": 6012,
+      "name": "PurposeUriTooLong",
+      "msg": "Purpose URI exceeds maximum length."
+    },
+    {
+      "code": 6013,
+      "name": "InvalidSlashProof",
+      "msg": "Slash proof is invalid or not signed by the oracle."
+    },
+    {
+      "code": 6014,
+      "name": "MathOverflow",
+      "msg": "Arithmetic overflow."
+    },
+    {
+      "code": 6015,
+      "name": "ZeroAmount",
+      "msg": "Action amount must be greater than zero."
+    },
+    {
+      "code": 6016,
+      "name": "EmptyAllowlist",
+      "msg": "Allowlists must contain at least one entry."
+    },
+    {
+      "code": 6017,
+      "name": "DuplicateAllowlistEntry",
+      "msg": "Allowlists must not contain duplicate entries."
+    },
+    {
+      "code": 6018,
+      "name": "DomainSetMismatch",
+      "msg": "Domain set does not match the hash committed at creation."
+    },
+    {
+      "code": 6019,
+      "name": "DomainNotAllowed",
+      "msg": "Domain is not in this oath's committed set."
+    },
+    {
+      "code": 6020,
+      "name": "UnauthorizedSigner",
+      "msg": "Signer is not authorized for this account."
+    },
+    {
+      "code": 6021,
+      "name": "ProtocolPaused",
+      "msg": "Protocol is currently paused."
+    },
+    {
+      "code": 6022,
+      "name": "StakeBelowMinimum",
+      "msg": "Stake amount is below the protocol minimum."
+    },
+    {
+      "code": 6023,
+      "name": "InvalidDomainProof",
+      "msg": "Domain Merkle proof does not match allowed_domains_hash."
+    },
+    {
+      "code": 6024,
+      "name": "DomainTooLong",
+      "msg": "Domain exceeds maximum length."
+    },
+    {
+      "code": 6025,
+      "name": "MerkleProofTooDeep",
+      "msg": "Merkle proof exceeds maximum depth."
+    },
+    {
+      "code": 6026,
+      "name": "InvalidExtension",
+      "msg": "Extension parameters must strictly expand expiry or caps."
+    },
+    {
+      "code": 6027,
+      "name": "DelegationScopeExceeded",
+      "msg": "Delegated sub-oath exceeds parent oath scope, budget, or expiry."
+    },
+    {
+      "code": 6028,
+      "name": "DelegationDepthExceeded",
+      "msg": "Delegation depth exceeds protocol maximum."
+    },
+    {
+      "code": 6029,
+      "name": "OathNotTerminal",
+      "msg": "Oath must be in a terminal state before closing."
+    },
+    {
+      "code": 6030,
+      "name": "VaultNotEmpty",
+      "msg": "Stake vault must be empty before closing oath."
+    },
+    {
+      "code": 6031,
+      "name": "AgentNameTooLong",
+      "msg": "Agent name exceeds maximum length."
+    },
+    {
+      "code": 6032,
+      "name": "MetadataUriTooLong",
+      "msg": "Metadata URI exceeds maximum length."
+    },
+    {
+      "code": 6033,
+      "name": "KeeperFeeTooHigh",
+      "msg": "Keeper fee exceeds protocol maximum."
+    }
+  ],
+  "types": [
+    {
+      "name": "ActionRecorded",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "oath",
+            "type": "pubkey"
+          },
+          {
+            "name": "seq",
+            "type": "u32"
+          },
+          {
+            "name": "action_type",
+            "type": {
+              "defined": {
+                "name": "ActionType"
+              }
+            }
+          },
+          {
+            "name": "recipient",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "spent_after",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ActionRejected",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "oath",
+            "type": "pubkey"
+          },
+          {
+            "name": "action_type",
+            "type": {
+              "defined": {
+                "name": "ActionType"
+              }
+            }
+          },
+          {
+            "name": "recipient",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "reason",
+            "type": "u32"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ActionType",
+      "docs": [
+        "Categories of action an agent can take."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Payment"
+          },
+          {
+            "name": "DataRead"
+          },
+          {
+            "name": "ApiCall"
+          },
+          {
+            "name": "TokenTransfer"
+          },
+          {
+            "name": "Signature"
+          },
+          {
+            "name": "MultimodalInput"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AgentProfile",
+      "docs": [
+        "On-chain identity and O(1) reputation ledger for an AI agent.",
+        "",
+        "PDA seeds: [\"agent\", agent_pubkey]."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "agent",
+            "type": "pubkey"
+          },
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "metadata_uri",
+            "type": "string"
+          },
+          {
+            "name": "oaths_created",
+            "type": "u64"
+          },
+          {
+            "name": "oaths_fulfilled",
+            "type": "u64"
+          },
+          {
+            "name": "oaths_slashed",
+            "type": "u64"
+          },
+          {
+            "name": "oaths_revoked",
+            "type": "u64"
+          },
+          {
+            "name": "total_stake_lamports",
+            "type": "u64"
+          },
+          {
+            "name": "total_slashed_lamports",
+            "type": "u64"
+          },
+          {
+            "name": "total_actions_recorded",
+            "type": "u64"
+          },
+          {
+            "name": "registered_at",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AgentRegistered",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "agent",
+            "type": "pubkey"
+          },
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "metadata_uri",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ConfigUpdated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "oracle_pubkey",
+            "type": "pubkey"
+          },
+          {
+            "name": "keeper_fee_lamports",
+            "type": "u64"
+          },
+          {
+            "name": "min_stake_lamports",
+            "type": "u64"
+          },
+          {
+            "name": "paused",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CreateOathArgs",
+      "docs": [
+        "Arguments for `create_oath`, packaged into a struct so instruction",
+        "introspection (and the generated IDL) stays clean."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "oath_id",
+            "type": "u64"
+          },
+          {
+            "name": "purpose_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "purpose_uri",
+            "type": "string"
+          },
+          {
+            "name": "spend_cap",
+            "type": "u64"
+          },
+          {
+            "name": "per_tx_cap",
+            "type": "u64"
+          },
+          {
+            "name": "stake_amount",
+            "type": "u64"
+          },
+          {
+            "name": "allowed_action_types",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "ActionType"
+                }
+              }
+            }
+          },
+          {
+            "name": "allowed_recipients",
+            "type": {
+              "vec": "pubkey"
+            }
+          },
+          {
+            "name": "allowed_domains_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "expiry",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "DelegationLink",
+      "docs": [
+        "Cryptographic link between a parent oath and a delegated sub-oath.",
+        "",
+        "PDA seeds: [\"delegation\", child_oath_pubkey].",
+        "Guarantees strict scope narrowing across multi-agent delegation chains."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "parent_oath",
+            "type": "pubkey"
+          },
+          {
+            "name": "child_oath",
+            "type": "pubkey"
+          },
+          {
+            "name": "delegator",
+            "type": "pubkey"
+          },
+          {
+            "name": "sub_agent",
+            "type": "pubkey"
+          },
+          {
+            "name": "depth",
+            "type": "u8"
+          },
+          {
+            "name": "created_at",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "DomainActionRecorded",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "oath",
+            "type": "pubkey"
+          },
+          {
+            "name": "seq",
+            "type": "u32"
+          },
+          {
+            "name": "action_type",
+            "type": {
+              "defined": {
+                "name": "ActionType"
+              }
+            }
+          },
+          {
+            "name": "recipient",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "spent_after",
+            "type": "u64"
+          },
+          {
+            "name": "domain_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ExtendOathArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "new_expiry",
+            "type": {
+              "option": "i64"
+            }
+          },
+          {
+            "name": "new_spend_cap",
+            "type": {
+              "option": "u64"
+            }
+          },
+          {
+            "name": "new_per_tx_cap",
+            "type": {
+              "option": "u64"
+            }
+          },
+          {
+            "name": "additional_recipients",
+            "type": {
+              "vec": "pubkey"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "InitializeConfigArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "oracle_pubkey",
+            "type": "pubkey"
+          },
+          {
+            "name": "keeper_fee_lamports",
+            "type": "u64"
+          },
+          {
+            "name": "min_stake_lamports",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Oath",
+      "docs": [
+        "A signed, scoped, time-bound, stake-backed commitment by an agent.",
+        "",
+        "PDA seeds: [\"oath\", user_pubkey, agent_pubkey, oath_id (u64 LE)].",
+        "Layout is frozen for backward compatibility with deployed devnet accounts."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "user",
+            "type": "pubkey"
+          },
+          {
+            "name": "agent",
+            "type": "pubkey"
+          },
+          {
+            "name": "oath_id",
+            "type": "u64"
+          },
+          {
+            "name": "purpose_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "purpose_uri",
+            "type": "string"
+          },
+          {
+            "name": "spend_cap",
+            "type": "u64"
+          },
+          {
+            "name": "spent",
+            "type": "u64"
+          },
+          {
+            "name": "per_tx_cap",
+            "type": "u64"
+          },
+          {
+            "name": "stake_amount",
+            "type": "u64"
+          },
+          {
+            "name": "stake_vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "allowed_action_types",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "ActionType"
+                }
+              }
+            }
+          },
+          {
+            "name": "allowed_recipients",
+            "type": {
+              "vec": "pubkey"
+            }
+          },
+          {
+            "name": "allowed_domains_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "expiry",
+            "type": "i64"
+          },
+          {
+            "name": "created_at",
+            "type": "i64"
+          },
+          {
+            "name": "status",
+            "type": {
+              "defined": {
+                "name": "OathStatus"
+              }
+            }
+          },
+          {
+            "name": "action_count",
+            "type": "u32"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "vault_bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OathClosed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "oath",
+            "type": "pubkey"
+          },
+          {
+            "name": "user",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OathCreated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "oath",
+            "type": "pubkey"
+          },
+          {
+            "name": "user",
+            "type": "pubkey"
+          },
+          {
+            "name": "agent",
+            "type": "pubkey"
+          },
+          {
+            "name": "oath_id",
+            "type": "u64"
+          },
+          {
+            "name": "spend_cap",
+            "type": "u64"
+          },
+          {
+            "name": "per_tx_cap",
+            "type": "u64"
+          },
+          {
+            "name": "stake_amount",
+            "type": "u64"
+          },
+          {
+            "name": "expiry",
+            "type": "i64"
+          },
+          {
+            "name": "purpose_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "OathDelegated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "parent_oath",
+            "type": "pubkey"
+          },
+          {
+            "name": "child_oath",
+            "type": "pubkey"
+          },
+          {
+            "name": "delegator",
+            "type": "pubkey"
+          },
+          {
+            "name": "sub_agent",
+            "type": "pubkey"
+          },
+          {
+            "name": "depth",
+            "type": "u8"
+          },
+          {
+            "name": "spend_cap",
+            "type": "u64"
+          },
+          {
+            "name": "expiry",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OathExpiredEvent",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "oath",
+            "type": "pubkey"
+          },
+          {
+            "name": "returned_to_agent",
+            "type": "u64"
+          },
+          {
+            "name": "keeper_fee",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OathExtended",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "oath",
+            "type": "pubkey"
+          },
+          {
+            "name": "user",
+            "type": "pubkey"
+          },
+          {
+            "name": "new_expiry",
+            "type": "i64"
+          },
+          {
+            "name": "new_spend_cap",
+            "type": "u64"
+          },
+          {
+            "name": "new_per_tx_cap",
+            "type": "u64"
+          },
+          {
+            "name": "recipient_count",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OathFulfilled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "oath",
+            "type": "pubkey"
+          },
+          {
+            "name": "returned_to_agent",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OathRevoked",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "oath",
+            "type": "pubkey"
+          },
+          {
+            "name": "user",
+            "type": "pubkey"
+          },
+          {
+            "name": "returned_to_agent",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OathSlashed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "oath",
+            "type": "pubkey"
+          },
+          {
+            "name": "slasher",
+            "type": "pubkey"
+          },
+          {
+            "name": "transferred_to_user",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OathStatus",
+      "docs": [
+        "Lifecycle states of an oath.",
+        "",
+        "INVARIANT: transitions are one-way. Active -> {Revoked, Slashed,",
+        "Fulfilled, Expired}. Terminal states never transition again."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Active"
+          },
+          {
+            "name": "Revoked"
+          },
+          {
+            "name": "Slashed"
+          },
+          {
+            "name": "Fulfilled"
+          },
+          {
+            "name": "Expired"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ProtocolConfig",
+      "docs": [
+        "Singleton protocol configuration PDA.",
+        "",
+        "PDA seeds: [\"config\"].",
+        "Allows governance to rotate the slash oracle, tune keeper fees,",
+        "enforce a minimum stake, or pause new oath creation."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "oracle_pubkey",
+            "type": "pubkey"
+          },
+          {
+            "name": "keeper_fee_lamports",
+            "type": "u64"
+          },
+          {
+            "name": "min_stake_lamports",
+            "type": "u64"
+          },
+          {
+            "name": "paused",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RecordActionArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "action_type",
+            "type": {
+              "defined": {
+                "name": "ActionType"
+              }
+            }
+          },
+          {
+            "name": "recipient",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "domain",
+            "docs": [
+              "Bare domain for this action, for example `api.example.com`.",
+              "Empty when the oath committed a zero domain hash."
+            ],
+            "type": "string"
+          },
+          {
+            "name": "domain_set",
+            "docs": [
+              "Exact preimage of `allowed_domains_hash`: the sorted domains joined by `,`."
+            ],
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RecordActionWithDomainArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "action_type",
+            "type": {
+              "defined": {
+                "name": "ActionType"
+              }
+            }
+          },
+          {
+            "name": "recipient",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "domain",
+            "type": "string"
+          },
+          {
+            "name": "merkle_proof",
+            "type": {
+              "vec": {
+                "array": [
+                  "u8",
+                  32
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "RegisterAgentArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "metadata_uri",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SlashArgs",
+      "docs": [
+        "A slash is authorized by an Ed25519 signature from the oracle",
+        "over the bytes `oath_pda || violation_tx_sig`. The caller bundles",
+        "an Ed25519 precompile instruction as ix[0] of the transaction; our",
+        "handler introspects it via the instructions sysvar."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "violation_tx_sig",
+            "type": {
+              "array": [
+                "u8",
+                64
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "UpdateConfigArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "new_authority",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "oracle_pubkey",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "keeper_fee_lamports",
+            "type": {
+              "option": "u64"
+            }
+          },
+          {
+            "name": "min_stake_lamports",
+            "type": {
+              "option": "u64"
+            }
+          },
+          {
+            "name": "paused",
+            "type": {
+              "option": "bool"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

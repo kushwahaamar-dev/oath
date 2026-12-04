@@ -1,0 +1,27 @@
+import { PublicKey } from "@solana/web3.js";
+
+export const DEFAULT_PROGRAM_ID = new PublicKey(
+  "2Uvqbnt6kiaB7Y3AHhtS2FLWRFrJweRebtErSQE2kPmy",
+);
+
+export const OATH_SEED = Buffer.from("oath");
+export const VAULT_SEED = Buffer.from("vault");
+export const CONFIG_SEED = Buffer.from("config");
+export const AGENT_SEED = Buffer.from("agent");
+export const DELEGATION_SEED = Buffer.from("delegation");
+
+export const DOMAIN_LEAF_PREFIX = Buffer.from("oath:domain:");
+
+export const MAX_ALLOWED_ACTION_TYPES = 8;
+export const MAX_ALLOWED_RECIPIENTS = 16;
+export const MAX_DELEGATION_DEPTH = 3;
+export const MAX_MERKLE_PROOF_LEN = 16;
+export const MAX_PURPOSE_URI_LEN = 128;
+export const MAX_DOMAIN_LEN = 253;
+export const MAX_DOMAIN_SET_LEN = 2048;
+
+export const OATH_HEADERS = {
+  oathPda: "x-oath-pda",
+  oathTx: "x-oath-tx",
+  payment: "x-payment",
+} as const;
