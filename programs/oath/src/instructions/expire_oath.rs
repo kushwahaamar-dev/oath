@@ -1,9 +1,9 @@
 use anchor_lang::prelude::*;
 
-use crate::constants::VAULT_SEED;
+use crate::constants::{CONFIG_SEED, VAULT_SEED};
 use crate::errors::OathError;
 use crate::events::OathExpiredEvent;
-use crate::state::{Oath, OathStatus};
+use crate::state::{Oath, OathStatus, ProtocolConfig};
 use crate::vault;
 
 /// Keeper fee (in lamports) paid from the vault to whoever calls
@@ -33,6 +33,12 @@ pub struct ExpireOath<'info> {
     )]
     pub stake_vault: SystemAccount<'info>,
 
+    #[account(
+        seeds = [CONFIG_SEED],
+        bump = config.bump,
+    )]
+    pub config: Option<Account<'info, ProtocolConfig>>,
+
     pub system_program: Program<'info, System>,
 }
 
@@ -44,7 +50,13 @@ pub fn handler(ctx: Context<ExpireOath>) -> Result<()> {
     require!(now >= oath.expiry, OathError::OathNotExpired);
 
     let vault_balance = ctx.accounts.stake_vault.lamports();
-    let keeper_fee = KEEPER_FEE_LAMPORTS.min(vault_balance);
+    let configured_fee = ctx
+        .accounts
+        .config
+        .as_ref()
+        .map(|c| c.keeper_fee_lamports)
+        .unwrap_or(KEEPER_FEE_LAMPORTS);
+    let keeper_fee = configured_fee.min(vault_balance);
     let to_agent = vault_balance.saturating_sub(keeper_fee);
 
     let oath_key = oath.key();

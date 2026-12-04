@@ -23,7 +23,7 @@ pub struct RecordAction<'info> {
 
     #[account(
         mut,
-        has_one = agent @ OathError::OathNotActive,
+        has_one = agent @ OathError::UnauthorizedSigner,
     )]
     pub oath: Account<'info, Oath>,
 }

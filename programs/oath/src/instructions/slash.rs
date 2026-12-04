@@ -4,10 +4,10 @@ use anchor_lang::solana_program::sysvar::instructions::{
     load_instruction_at_checked, ID as INSTRUCTIONS_SYSVAR_ID,
 };
 
-use crate::constants::{oracle_pubkey, VAULT_SEED};
+use crate::constants::{oracle_pubkey, CONFIG_SEED, VAULT_SEED};
 use crate::errors::OathError;
 use crate::events::OathSlashed;
-use crate::state::{Oath, OathStatus};
+use crate::state::{Oath, OathStatus, ProtocolConfig};
 use crate::vault;
 
 /// A slash is authorized by an Ed25519 signature from the oracle
@@ -46,6 +46,12 @@ pub struct Slash<'info> {
     #[account(address = INSTRUCTIONS_SYSVAR_ID)]
     pub instructions_sysvar: UncheckedAccount<'info>,
 
+    #[account(
+        seeds = [CONFIG_SEED],
+        bump = config.bump,
+    )]
+    pub config: Option<Account<'info, ProtocolConfig>>,
+
     pub system_program: Program<'info, System>,
 }
 
@@ -58,7 +64,18 @@ pub fn handler(ctx: Context<Slash>, args: SlashArgs) -> Result<()> {
     expected_msg[..32].copy_from_slice(&oath.key().to_bytes());
     expected_msg[32..].copy_from_slice(&args.violation_tx_sig);
 
-    verify_oracle_attestation(&ctx.accounts.instructions_sysvar, &expected_msg)?;
+    let trusted_oracle = ctx
+        .accounts
+        .config
+        .as_ref()
+        .map(|c| c.oracle_pubkey)
+        .unwrap_or_else(oracle_pubkey);
+
+    verify_oracle_attestation(
+        &ctx.accounts.instructions_sysvar,
+        &expected_msg,
+        &trusted_oracle,
+    )?;
 
     let to_user = ctx.accounts.stake_vault.lamports();
     let oath_key = oath.key();
@@ -106,6 +123,7 @@ pub fn handler(ctx: Context<Slash>, args: SlashArgs) -> Result<()> {
 fn verify_oracle_attestation(
     instructions_sysvar: &UncheckedAccount,
     expected_msg: &[u8; 96],
+    trusted_oracle: &Pubkey,
 ) -> Result<()> {
     let ix = load_instruction_at_checked(0, &instructions_sysvar.to_account_info())
         .map_err(|_| error!(OathError::InvalidSlashProof))?;
@@ -150,7 +168,7 @@ fn verify_oracle_attestation(
     // Oracle pubkey must be the one this program trusts.
     let signer_pk = &data[pk_offset..pk_offset + 32];
     require!(
-        signer_pk == oracle_pubkey().to_bytes(),
+        signer_pk == trusted_oracle.to_bytes(),
         OathError::InvalidSlashProof
     );
 

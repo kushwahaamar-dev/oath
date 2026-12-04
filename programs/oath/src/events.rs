@@ -15,9 +15,6 @@ pub struct OathCreated {
     pub purpose_hash: [u8; 32],
 }
 
-/// Emitted on every successful `record_action`. Backend indexers feed
-/// MongoDB from this event stream; the `seq` equals the post-increment
-/// `action_count` so consumers can de-dupe.
 #[event]
 pub struct ActionRecorded {
     pub oath: Pubkey,
@@ -28,14 +25,17 @@ pub struct ActionRecorded {
     pub spent_after: u64,
 }
 
-/// Emitted when the program rejects a `record_action` attempt. We
-/// still want observability even though the instruction reverts, so
-/// the backend's `logs_subscribe` also captures this via the error
-/// variant. This event is purely for off-chain indexing of *successful*
-/// rejections that were caught before the revert.
-///
-/// Note: Anchor reverts clear state changes, so this event is only
-/// emitted from instructions that explicitly log before returning Err.
+#[event]
+pub struct DomainActionRecorded {
+    pub oath: Pubkey,
+    pub seq: u32,
+    pub action_type: ActionType,
+    pub recipient: Pubkey,
+    pub amount: u64,
+    pub spent_after: u64,
+    pub domain_hash: [u8; 32],
+}
+
 #[event]
 pub struct ActionRejected {
     pub oath: Pubkey,
@@ -70,4 +70,48 @@ pub struct OathExpiredEvent {
     pub oath: Pubkey,
     pub returned_to_agent: u64,
     pub keeper_fee: u64,
+}
+
+#[event]
+pub struct OathExtended {
+    pub oath: Pubkey,
+    pub user: Pubkey,
+    pub new_expiry: i64,
+    pub new_spend_cap: u64,
+    pub new_per_tx_cap: u64,
+    pub recipient_count: u8,
+}
+
+#[event]
+pub struct OathDelegated {
+    pub parent_oath: Pubkey,
+    pub child_oath: Pubkey,
+    pub delegator: Pubkey,
+    pub sub_agent: Pubkey,
+    pub depth: u8,
+    pub spend_cap: u64,
+    pub expiry: i64,
+}
+
+#[event]
+pub struct OathClosed {
+    pub oath: Pubkey,
+    pub user: Pubkey,
+}
+
+#[event]
+pub struct ConfigUpdated {
+    pub authority: Pubkey,
+    pub oracle_pubkey: Pubkey,
+    pub keeper_fee_lamports: u64,
+    pub min_stake_lamports: u64,
+    pub paused: bool,
+}
+
+#[event]
+pub struct AgentRegistered {
+    pub agent: Pubkey,
+    pub authority: Pubkey,
+    pub name: String,
+    pub metadata_uri: String,
 }

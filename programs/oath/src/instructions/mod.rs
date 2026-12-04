@@ -1,13 +1,27 @@
+pub mod close_oath;
 pub mod create_oath;
+pub mod delegate_oath;
 pub mod expire_oath;
+pub mod extend_oath;
 pub mod fulfill_oath;
+pub mod initialize_config;
 pub mod record_action;
+pub mod record_action_with_domain;
+pub mod register_agent;
 pub mod revoke_oath;
 pub mod slash;
+pub mod update_config;
 
+pub use close_oath::*;
 pub use create_oath::*;
+pub use delegate_oath::*;
 pub use expire_oath::*;
+pub use extend_oath::*;
 pub use fulfill_oath::*;
+pub use initialize_config::*;
 pub use record_action::*;
+pub use record_action_with_domain::*;
+pub use register_agent::*;
 pub use revoke_oath::*;
 pub use slash::*;
+pub use update_config::*;

@@ -47,9 +47,6 @@ pub struct CreateOath<'info> {
     )]
     pub oath: Account<'info, Oath>,
 
-    /// CHECK: System-owned PDA that holds the agent's staked lamports.
-    /// We validate the derivation via `seeds` + `bump`; no data lives
-    /// here.
     #[account(
         mut,
         seeds = [VAULT_SEED, oath.key().as_ref()],
@@ -101,8 +98,6 @@ pub fn handler(ctx: Context<CreateOath>, args: CreateOathArgs) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     require!(args.expiry > now, OathError::ExpiryInPast);
 
-    // Transfer the agent's stake into the vault PDA. System CPI: agent
-    // signs as a regular keypair, vault is just a destination address.
     let cpi_ctx = CpiContext::new(
         ctx.accounts.system_program.to_account_info(),
         system_program::Transfer {
@@ -148,7 +143,7 @@ pub fn handler(ctx: Context<CreateOath>, args: CreateOathArgs) -> Result<()> {
     Ok(())
 }
 
-fn has_duplicates<T: PartialEq>(items: &[T]) -> bool {
+pub(crate) fn has_duplicates<T: PartialEq>(items: &[T]) -> bool {
     for i in 0..items.len() {
         for j in (i + 1)..items.len() {
             if items[i] == items[j] {

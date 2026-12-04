@@ -205,6 +205,7 @@ export async function slashOath(params: {
       user: params.user,
       stakeVault: params.vault,
       instructionsSysvar: SYSVAR_INSTRUCTIONS_PUBKEY,
+      config: null,
       systemProgram: SystemProgram.programId,
     } as never)
     .instruction();

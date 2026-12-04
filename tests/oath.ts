@@ -12,9 +12,62 @@ import {
 import { expect } from "chai";
 import { createHash } from "crypto";
 import * as fs from "fs";
+import * as crypto from "crypto";
 import * as nacl from "tweetnacl";
 
 import { Oath } from "../target/types/oath";
+
+function sha256(...chunks: Buffer[]): Buffer {
+  const h = crypto.createHash("sha256");
+  for (const c of chunks) h.update(c);
+  return h.digest();
+}
+
+function domainLeaf(domain: string): Buffer {
+  return sha256(
+    Buffer.from("oath:domain:"),
+    Buffer.from(domain.trim().toLowerCase(), "utf8"),
+  );
+}
+
+function hashPair(a: Buffer, b: Buffer): Buffer {
+  return Buffer.compare(a, b) <= 0 ? sha256(a, b) : sha256(b, a);
+}
+
+function buildDomainMerkleTree(domains: string[]) {
+  const leaves = domains.map((d) => domainLeaf(d));
+  const layers: Buffer[][] = [leaves];
+  while (layers[layers.length - 1].length > 1) {
+    const prev = layers[layers.length - 1];
+    const next: Buffer[] = [];
+    for (let i = 0; i < prev.length; i += 2) {
+      if (i + 1 < prev.length) {
+        next.push(hashPair(prev[i], prev[i + 1]));
+      } else {
+        next.push(prev[i]);
+      }
+    }
+    layers.push(next);
+  }
+  const root = layers[layers.length - 1][0];
+  function getProof(domain: string): number[][] {
+    let idx = domains.findIndex(
+      (d) => d.trim().toLowerCase() === domain.trim().toLowerCase(),
+    );
+    if (idx === -1) throw new Error(`domain not in tree: ${domain}`);
+    const proof: number[][] = [];
+    for (let l = 0; l < layers.length - 1; l++) {
+      const layer = layers[l];
+      const pairIdx = idx % 2 === 0 ? idx + 1 : idx - 1;
+      if (pairIdx < layer.length) {
+        proof.push(Array.from(layer[pairIdx]));
+      }
+      idx = Math.floor(idx / 2);
+    }
+    return proof;
+  }
+  return { root: Array.from(root), getProof };
+}
 
 const ORACLE_KEYPAIR_PATH = "keys/oracle.json";
 
@@ -175,7 +228,7 @@ describe("oath program", () => {
     // Fund user/agent/attacker from the provider wallet (which is the
     // localnet faucet). Each gets enough SOL to cover stakes + fees.
     for (const kp of [user, agent, attacker]) {
-      await fund(kp.publicKey, 5);
+      await fund(kp.publicKey, 25);
     }
   });
 
@@ -565,6 +618,7 @@ describe("oath program", () => {
         user: user.publicKey,
         stakeVault: vault,
         instructionsSysvar: SYSVAR_INSTRUCTIONS_PUBKEY,
+        config: null,
         systemProgram: SystemProgram.programId,
       } as any)
       .instruction();
@@ -598,6 +652,7 @@ describe("oath program", () => {
         user: user.publicKey,
         stakeVault: vault,
         instructionsSysvar: SYSVAR_INSTRUCTIONS_PUBKEY,
+        config: null,
         systemProgram: SystemProgram.programId,
       } as any)
       .instruction();
@@ -685,6 +740,465 @@ describe("oath program", () => {
 
     const oathAccount = await program.account.oath.fetch(oath);
     expect((oathAccount.status as any).fulfilled).to.not.be.undefined;
+  });
+
+  // ---- v2 Protocol Hardening & Extensions ----
+
+  it("create_oath: rejects empty action types and empty recipients", async () => {
+    const recipient = Keypair.generate().publicKey;
+    try {
+      await createOath(argsWithRecipient(recipient, { allowedActionTypes: [] }));
+      expect.fail("expected EmptyAllowlist");
+    } catch (err) {
+      expect(errorCodeOf(err)).to.equal("EmptyAllowlist");
+    }
+
+    try {
+      await createOath(makeArgs({ allowedRecipients: [] }));
+      expect.fail("expected EmptyAllowlist");
+    } catch (err) {
+      expect(errorCodeOf(err)).to.equal("EmptyAllowlist");
+    }
+  });
+
+  it("record_action: rejects unauthorized signer with UnauthorizedSigner", async () => {
+    const recipient = Keypair.generate().publicKey;
+    const { oath } = await createOath(argsWithRecipient(recipient));
+
+    try {
+      await program.methods
+        .recordAction({
+          actionType: { payment: {} } as any,
+          recipient,
+          domain: "",
+          domainSet: "",
+          amount: new BN(10_000),
+        })
+        .accounts({ agent: attacker.publicKey, oath } as any)
+        .signers([attacker])
+        .rpc();
+      expect.fail("expected UnauthorizedSigner");
+    } catch (err) {
+      expect(errorCodeOf(err)).to.equal("UnauthorizedSigner");
+    }
+  });
+
+  it("record_action_with_domain: verifies SHA-256 Merkle proof on-chain", async () => {
+    const recipient = Keypair.generate().publicKey;
+    const domains = [
+      "api.stripe.com",
+      "places.googleapis.com",
+      "api.jup.ag",
+      "x402.oath.fi",
+    ];
+    const tree = buildDomainMerkleTree(domains);
+    const { oath } = await createOath(
+      argsWithRecipient(recipient, { allowedDomainsHash: tree.root }),
+    );
+
+    // Valid proof with mixed casing should pass (normalized on-chain).
+    await program.methods
+      .recordActionWithDomain({
+        actionType: { payment: {} } as any,
+        recipient,
+        amount: new BN(25_000_000),
+        domain: "  API.Jup.AG ",
+        merkleProof: tree.getProof("api.jup.ag"),
+      })
+      .accounts({ agent: agent.publicKey, oath } as any)
+      .signers([agent])
+      .rpc();
+
+    const updated = await program.account.oath.fetch(oath);
+    expect(updated.actionCount).to.equal(1);
+    expect(updated.spent.toString()).to.equal("25000000");
+
+    // Non-whitelisted domain with another domain's proof must revert.
+    try {
+      await program.methods
+        .recordActionWithDomain({
+          actionType: { payment: {} } as any,
+          recipient,
+          amount: new BN(10_000_000),
+          domain: "evil-drainer.xyz",
+          merkleProof: tree.getProof("api.jup.ag"),
+        })
+        .accounts({ agent: agent.publicKey, oath } as any)
+        .signers([agent])
+        .rpc();
+      expect.fail("expected InvalidDomainProof");
+    } catch (err) {
+      expect(errorCodeOf(err)).to.equal("InvalidDomainProof");
+    }
+  });
+
+  it("extend_oath: user raises caps, extends expiry, and appends recipient", async () => {
+    const r1 = Keypair.generate().publicKey;
+    const r2 = Keypair.generate().publicKey;
+    const args = argsWithRecipient(r1, {
+      spendCap: new BN(100_000_000),
+      perTxCap: new BN(50_000_000),
+    });
+    const { oath } = await createOath(args);
+
+    // Non-user cannot extend.
+    try {
+      await program.methods
+        .extendOath({
+          newExpiry: args.expiry.add(new BN(3600)),
+          newSpendCap: null,
+          newPerTxCap: null,
+          additionalRecipients: [],
+        })
+        .accounts({ user: attacker.publicKey, oath } as any)
+        .signers([attacker])
+        .rpc();
+      expect.fail("expected UnauthorizedSigner");
+    } catch (err) {
+      expect(errorCodeOf(err)).to.equal("UnauthorizedSigner");
+    }
+
+    // User extends expiry, raises spend/per-tx caps, adds r2.
+    await program.methods
+      .extendOath({
+        newExpiry: args.expiry.add(new BN(7200)),
+        newSpendCap: new BN(300_000_000),
+        newPerTxCap: new BN(120_000_000),
+        additionalRecipients: [r2],
+      })
+      .accounts({ user: user.publicKey, oath } as any)
+      .signers([user])
+      .rpc();
+
+    const extended = await program.account.oath.fetch(oath);
+    expect(extended.spendCap.toString()).to.equal("300000000");
+    expect(extended.perTxCap.toString()).to.equal("120000000");
+    expect(extended.allowedRecipients.map((p) => p.toBase58())).to.include(
+      r2.toBase58(),
+    );
+
+    // Agent can now pay r2 with an amount above the old per-tx cap.
+    await program.methods
+      .recordAction({
+        actionType: { payment: {} } as any,
+        recipient: r2,
+        domain: "",
+        domainSet: "",
+        amount: new BN(100_000_000),
+      })
+      .accounts({ agent: agent.publicKey, oath } as any)
+      .signers([agent])
+      .rpc();
+  });
+
+  it("delegate_oath: recursive sub-oaths enforce strict scope narrowing and max depth", async () => {
+    const r1 = Keypair.generate().publicKey;
+    const r2 = Keypair.generate().publicKey;
+    const rOutside = Keypair.generate().publicKey;
+    const sub1 = Keypair.generate();
+    const sub2 = Keypair.generate();
+    const sub3 = Keypair.generate();
+    const sub4 = Keypair.generate();
+    for (const kp of [sub1, sub2, sub3, sub4]) {
+      await fund(kp.publicKey, 1);
+    }
+
+    const parentArgs = makeArgs({
+      spendCap: new BN(200_000_000),
+      perTxCap: new BN(60_000_000),
+      allowedActionTypes: [{ payment: {} }, { apiCall: {} }],
+      allowedRecipients: [r1, r2],
+    });
+    const { oath: parentOath } = await createOath(parentArgs);
+
+    const deriveLink = (child: PublicKey) =>
+      PublicKey.findProgramAddressSync(
+        [Buffer.from("delegation"), child.toBuffer()],
+        program.programId,
+      )[0];
+
+    // Rejects sub-oath with recipient outside parent whitelist.
+    const badChildArgs = makeArgs({
+      spendCap: new BN(50_000_000),
+      perTxCap: new BN(25_000_000),
+      stakeAmount: new BN(0.1 * LAMPORTS_PER_SOL),
+      allowedActionTypes: [{ payment: {} }],
+      allowedRecipients: [rOutside],
+      expiry: parentArgs.expiry.sub(new BN(60)),
+    });
+    const { oath: badChild, vault: badVault } = deriveOathPdas(
+      program.programId,
+      agent.publicKey,
+      sub1.publicKey,
+      badChildArgs.oathId,
+    );
+    try {
+      await program.methods
+        .delegateOath(badChildArgs as any)
+        .accounts({
+          delegator: agent.publicKey,
+          subAgent: sub1.publicKey,
+          parentOath,
+          parentDelegation: null,
+          childOath: badChild,
+          childStakeVault: badVault,
+          delegationLink: deriveLink(badChild),
+          systemProgram: SystemProgram.programId,
+        } as any)
+        .signers([agent, sub1])
+        .rpc();
+      expect.fail("expected DelegationScopeExceeded");
+    } catch (err) {
+      expect(errorCodeOf(err)).to.equal("DelegationScopeExceeded");
+    }
+
+    // Happy path: depth 1 -> depth 2 -> depth 3 succeed; depth 4 reverts.
+    const hop = async (
+      delegatorKp: Keypair,
+      subKp: Keypair,
+      pOath: PublicKey,
+      pLink: PublicKey | null,
+      cap: number,
+    ) => {
+      const cArgs = makeArgs({
+        spendCap: new BN(cap),
+        perTxCap: new BN(Math.min(cap, 30_000_000)),
+        stakeAmount: new BN(0.05 * LAMPORTS_PER_SOL),
+        allowedActionTypes: [{ payment: {} }],
+        allowedRecipients: [r1],
+        expiry: parentArgs.expiry.sub(new BN(60)),
+      });
+      const { oath: cOath, vault: cVault } = deriveOathPdas(
+        program.programId,
+        delegatorKp.publicKey,
+        subKp.publicKey,
+        cArgs.oathId,
+      );
+      const cLink = deriveLink(cOath);
+      await program.methods
+        .delegateOath(cArgs as any)
+        .accounts({
+          delegator: delegatorKp.publicKey,
+          subAgent: subKp.publicKey,
+          parentOath: pOath,
+          parentDelegation: pLink,
+          childOath: cOath,
+          childStakeVault: cVault,
+          delegationLink: cLink,
+          systemProgram: SystemProgram.programId,
+        } as any)
+        .signers([delegatorKp, subKp])
+        .rpc();
+      return { oath: cOath, link: cLink };
+    };
+
+    const d1 = await hop(agent, sub1, parentOath, null, 100_000_000);
+    const link1 = await program.account.delegationLink.fetch(d1.link);
+    expect(link1.depth).to.equal(1);
+    expect(link1.parentOath.toBase58()).to.equal(parentOath.toBase58());
+
+    // Sub-agent 1 records an action under its narrowed sub-oath.
+    await program.methods
+      .recordAction({
+        actionType: { payment: {} } as any,
+        recipient: r1,
+        domain: "",
+        domainSet: "",
+        amount: new BN(15_000_000),
+      })
+      .accounts({ agent: sub1.publicKey, oath: d1.oath } as any)
+      .signers([sub1])
+      .rpc();
+
+    const d2 = await hop(sub1, sub2, d1.oath, d1.link, 50_000_000);
+    const d3 = await hop(sub2, sub3, d2.oath, d2.link, 25_000_000);
+    expect((await program.account.delegationLink.fetch(d3.link)).depth).to.equal(3);
+
+    // Depth 4 must revert with DelegationDepthExceeded.
+    try {
+      await hop(sub3, sub4, d3.oath, d3.link, 10_000_000);
+      expect.fail("expected DelegationDepthExceeded");
+    } catch (err) {
+      expect(errorCodeOf(err)).to.equal("DelegationDepthExceeded");
+    }
+  });
+
+  it("register_agent: creates and updates on-chain AgentProfile PDA", async () => {
+    const [agentProfile] = PublicKey.findProgramAddressSync(
+      [Buffer.from("agent"), agent.publicKey.toBuffer()],
+      program.programId,
+    );
+
+    await program.methods
+      .registerAgent({
+        name: "Oath Concierge v2",
+        metadataUri: "https://oath.fi/agents/concierge-v2.json",
+      })
+      .accounts({
+        authority: user.publicKey,
+        agent: agent.publicKey,
+        agentProfile,
+        systemProgram: SystemProgram.programId,
+      } as any)
+      .signers([user, agent])
+      .rpc();
+
+    const prof = await program.account.agentProfile.fetch(agentProfile);
+    expect(prof.name).to.equal("Oath Concierge v2");
+    expect(prof.authority.toBase58()).to.equal(user.publicKey.toBase58());
+
+    // Unauthorized authority cannot overwrite.
+    try {
+      await program.methods
+        .registerAgent({
+          name: "Hijacked",
+          metadataUri: "https://evil.xyz",
+        })
+        .accounts({
+          authority: attacker.publicKey,
+          agent: agent.publicKey,
+          agentProfile,
+          systemProgram: SystemProgram.programId,
+        } as any)
+        .signers([attacker, agent])
+        .rpc();
+      expect.fail("expected UnauthorizedSigner");
+    } catch (err) {
+      expect(errorCodeOf(err)).to.equal("UnauthorizedSigner");
+    }
+  });
+
+  it("close_oath: rejects active oath, reclaims rent on terminal oath", async () => {
+    const recipient = Keypair.generate().publicKey;
+    const { oath, vault } = await createOath(argsWithRecipient(recipient));
+
+    // Active oath cannot be closed.
+    try {
+      await program.methods
+        .closeOath()
+        .accounts({
+          user: user.publicKey,
+          oath,
+          stakeVault: vault,
+        } as any)
+        .signers([user])
+        .rpc();
+      expect.fail("expected OathNotTerminal");
+    } catch (err) {
+      expect(errorCodeOf(err)).to.equal("OathNotTerminal");
+    }
+
+    // Fulfill first, then close and verify rent returned + account gone.
+    await program.methods
+      .fulfillOath()
+      .accounts({
+        user: user.publicKey,
+        oath,
+        agent: agent.publicKey,
+        stakeVault: vault,
+        systemProgram: SystemProgram.programId,
+      } as any)
+      .signers([user])
+      .rpc();
+
+    const userBefore = await provider.connection.getBalance(user.publicKey);
+    await program.methods
+      .closeOath()
+      .accounts({
+        user: user.publicKey,
+        oath,
+        stakeVault: vault,
+      } as any)
+      .signers([user])
+      .rpc();
+
+    const userAfter = await provider.connection.getBalance(user.publicKey);
+    expect(userAfter).to.be.greaterThan(userBefore);
+    const closed = await program.account.oath.fetchNullable(oath);
+    expect(closed).to.be.null;
+  });
+
+  it("config + rotated oracle slash + keeper-fee expire_oath", async () => {
+    const [configPda] = PublicKey.findProgramAddressSync(
+      [Buffer.from("config")],
+      program.programId,
+    );
+    const rotatedOracle = Keypair.generate();
+    const keeperFee = 50_000;
+
+    await program.methods
+      .initializeConfig({
+        oraclePubkey: rotatedOracle.publicKey,
+        keeperFeeLamports: new BN(keeperFee),
+        minStakeLamports: new BN(10_000_000),
+      })
+      .accounts({
+        authority: deployer.publicKey,
+        config: configPda,
+        systemProgram: SystemProgram.programId,
+      } as any)
+      .signers([deployer])
+      .rpc();
+
+    // Slash using the rotated oracle from ProtocolConfig.
+    const recipient = Keypair.generate().publicKey;
+    const { oath: slashTarget, vault: slashVault } = await createOath(
+      argsWithRecipient(recipient),
+    );
+    const sigBytes = new Uint8Array(64).fill(42);
+    const ed25519Ix = buildOracleAttestationIx(
+      rotatedOracle.secretKey,
+      slashTarget,
+      sigBytes,
+    );
+    const slashIx = await program.methods
+      .slash({ violationTxSig: Array.from(sigBytes) })
+      .accounts({
+        slasher: deployer.publicKey,
+        oath: slashTarget,
+        user: user.publicKey,
+        stakeVault: slashVault,
+        instructionsSysvar: SYSVAR_INSTRUCTIONS_PUBKEY,
+        config: configPda,
+        systemProgram: SystemProgram.programId,
+      } as any)
+      .instruction();
+    await provider.sendAndConfirm(
+      new Transaction().add(ed25519Ix).add(slashIx),
+      [deployer],
+    );
+    const slashedAcc = await program.account.oath.fetch(slashTarget);
+    expect((slashedAcc.status as any).slashed).to.not.be.undefined;
+
+    // Expire oath with keeper fee paid to keeper.
+    const now = Math.floor(Date.now() / 1000);
+    const { oath: expOath, vault: expVault } = await createOath(
+      argsWithRecipient(recipient, { expiry: new BN(now + 2) }),
+    );
+    await new Promise((r) => setTimeout(r, 3500));
+
+    const keeper = Keypair.generate();
+    await fund(keeper.publicKey, 0.1);
+    const keeperBefore = await provider.connection.getBalance(keeper.publicKey);
+
+    await program.methods
+      .expireOath()
+      .accounts({
+        keeper: keeper.publicKey,
+        oath: expOath,
+        agent: agent.publicKey,
+        stakeVault: expVault,
+        config: configPda,
+        systemProgram: SystemProgram.programId,
+      } as any)
+      .signers([keeper])
+      .rpc();
+
+    const keeperAfter = await provider.connection.getBalance(keeper.publicKey);
+    // Keeper pays 5000 lamports tx fee and receives 50,000 lamports keeper fee -> net +45,000.
+    expect(keeperAfter).to.be.greaterThan(keeperBefore);
+    const expAcc = await program.account.oath.fetch(expOath);
+    expect((expAcc.status as any).expired).to.not.be.undefined;
   });
 });
 // tweetnacl is imported so we can extend tests with additional

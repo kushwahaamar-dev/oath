@@ -61,16 +61,56 @@ pub enum OathError {
 
     #[msg("Domain is not in this oath's committed set.")]
     DomainNotAllowed,
+
+    #[msg("Signer is not authorized for this account.")]
+    UnauthorizedSigner,
+
+    #[msg("Protocol is currently paused.")]
+    ProtocolPaused,
+
+    #[msg("Stake amount is below the protocol minimum.")]
+    StakeBelowMinimum,
+
+    #[msg("Domain Merkle proof does not match allowed_domains_hash.")]
+    InvalidDomainProof,
+
+    #[msg("Domain exceeds maximum length.")]
+    DomainTooLong,
+
+    #[msg("Merkle proof exceeds maximum depth.")]
+    MerkleProofTooDeep,
+
+    #[msg("Extension parameters must strictly expand expiry or caps.")]
+    InvalidExtension,
+
+    #[msg("Delegated sub-oath exceeds parent oath scope, budget, or expiry.")]
+    DelegationScopeExceeded,
+
+    #[msg("Delegation depth exceeds protocol maximum.")]
+    DelegationDepthExceeded,
+
+    #[msg("Oath must be in a terminal state before closing.")]
+    OathNotTerminal,
+
+    #[msg("Stake vault must be empty before closing oath.")]
+    VaultNotEmpty,
+
+    #[msg("Agent name exceeds maximum length.")]
+    AgentNameTooLong,
+
+    #[msg("Metadata URI exceeds maximum length.")]
+    MetadataUriTooLong,
+
+    #[msg("Keeper fee exceeds protocol maximum.")]
+    KeeperFeeTooHigh,
 }
 
-/// Generic scope violation: collapses UnauthorizedActionType +
-/// RecipientNotAllowed into a single guard in the backend, which is
-/// what the architecture doc calls `SCOPE_VIOLATION`.
 pub fn is_scope_violation(err: &OathError) -> bool {
     matches!(
         err,
         OathError::UnauthorizedActionType
             | OathError::RecipientNotAllowed
             | OathError::DomainNotAllowed
+            | OathError::InvalidDomainProof
     )
 }

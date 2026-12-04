@@ -1,9 +1,11 @@
 use anchor_lang::prelude::*;
 
-use crate::constants::{MAX_ALLOWED_ACTION_TYPES, MAX_ALLOWED_RECIPIENTS, MAX_PURPOSE_URI_LEN};
+use crate::constants::{
+    MAX_AGENT_NAME_LEN, MAX_ALLOWED_ACTION_TYPES, MAX_ALLOWED_RECIPIENTS, MAX_METADATA_URI_LEN,
+    MAX_PURPOSE_URI_LEN,
+};
 
-/// Categories of action an agent can take. The on-chain allowlist is
-/// expressed as a `Vec<ActionType>` that must be a subset of this enum.
+/// Categories of action an agent can take.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug, InitSpace)]
 pub enum ActionType {
     Payment,
@@ -16,7 +18,7 @@ pub enum ActionType {
 
 /// Lifecycle states of an oath.
 ///
-/// INVARIANT: transitions are one-way. Active → {Revoked, Slashed,
+/// INVARIANT: transitions are one-way. Active -> {Revoked, Slashed,
 /// Fulfilled, Expired}. Terminal states never transition again.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug, InitSpace)]
 pub enum OathStatus {
@@ -30,18 +32,7 @@ pub enum OathStatus {
 /// A signed, scoped, time-bound, stake-backed commitment by an agent.
 ///
 /// PDA seeds: ["oath", user_pubkey, agent_pubkey, oath_id (u64 LE)].
-///
-/// The stake vault is a separate system-owned PDA with zero data,
-/// derived from this account's address. Its lamports represent the
-/// agent's collateral.
-///
-/// INVARIANTS:
-///   - `spent <= spend_cap` at all times.
-///   - `per_tx_cap <= spend_cap`.
-///   - `status == Active` is required for every `record_action`.
-///   - `status` transitions are one-way (enforced in handlers).
-///   - `stake_amount > 0` at creation (zero-stake oaths are
-///     meaningless since slashing cannot punish).
+/// Layout is frozen for backward compatibility with deployed devnet accounts.
 #[account]
 #[derive(InitSpace)]
 pub struct Oath {
@@ -73,4 +64,67 @@ impl Oath {
     pub fn is_active(&self, now: i64) -> bool {
         self.status == OathStatus::Active && now < self.expiry
     }
+
+    pub fn is_terminal(&self) -> bool {
+        self.status != OathStatus::Active
+    }
+
+    pub fn remaining_budget(&self) -> u64 {
+        self.spend_cap.saturating_sub(self.spent)
+    }
+}
+
+/// Singleton protocol configuration PDA.
+///
+/// PDA seeds: ["config"].
+/// Allows governance to rotate the slash oracle, tune keeper fees,
+/// enforce a minimum stake, or pause new oath creation.
+#[account]
+#[derive(InitSpace)]
+pub struct ProtocolConfig {
+    pub authority: Pubkey,
+    pub oracle_pubkey: Pubkey,
+    pub keeper_fee_lamports: u64,
+    pub min_stake_lamports: u64,
+    pub paused: bool,
+    pub bump: u8,
+}
+
+/// On-chain identity and O(1) reputation ledger for an AI agent.
+///
+/// PDA seeds: ["agent", agent_pubkey].
+#[account]
+#[derive(InitSpace)]
+pub struct AgentProfile {
+    pub agent: Pubkey,
+    pub authority: Pubkey,
+    #[max_len(MAX_AGENT_NAME_LEN)]
+    pub name: String,
+    #[max_len(MAX_METADATA_URI_LEN)]
+    pub metadata_uri: String,
+    pub oaths_created: u64,
+    pub oaths_fulfilled: u64,
+    pub oaths_slashed: u64,
+    pub oaths_revoked: u64,
+    pub total_stake_lamports: u64,
+    pub total_slashed_lamports: u64,
+    pub total_actions_recorded: u64,
+    pub registered_at: i64,
+    pub bump: u8,
+}
+
+/// Cryptographic link between a parent oath and a delegated sub-oath.
+///
+/// PDA seeds: ["delegation", child_oath_pubkey].
+/// Guarantees strict scope narrowing across multi-agent delegation chains.
+#[account]
+#[derive(InitSpace)]
+pub struct DelegationLink {
+    pub parent_oath: Pubkey,
+    pub child_oath: Pubkey,
+    pub delegator: Pubkey,
+    pub sub_agent: Pubkey,
+    pub depth: u8,
+    pub created_at: i64,
+    pub bump: u8,
 }
