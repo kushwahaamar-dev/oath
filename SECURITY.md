@@ -1,8 +1,20 @@
 # Security Policy
 
+## Protocol Invariants
+
+The Oath Solana program (`programs/oath`) enforces the following on-chain invariants:
+
+1. **One-way lifecycle transitions.** `OathStatus::Active` may transition once to `Fulfilled`, `Revoked`, `Slashed`, or `Expired`. Terminal states never re-open.
+2. **PDA-isolated stake escrow.** Agent collateral lives in a zero-data system-owned PDA (`["vault", oath_pda]`). Neither the agent nor the user can withdraw directly; funds move only through `fulfill_oath`, `revoke_oath`, `slash`, or `expire_oath`.
+3. **Fail-closed scope gating.** `record_action` and `record_action_with_domain` verify status, expiry, signer identity (`has_one = agent`), non-zero value for payments/transfers, action type allowlist, recipient allowlist, per-transaction cap, cumulative spend cap (`checked_add`), and committed domain set or SHA-256 sorted-pair Merkle inclusion proof.
+4. **Domain-separated Merkle leaves.** Domain leaves are hashed as `sha256("oath:domain:" || lowercase(trim(domain)))` to prevent second-preimage attacks against internal nodes.
+5. **Cryptographic slash attestation.** `slash` introspects instruction index `0` via the Solana Instructions Sysvar, requiring an inline Ed25519 precompile verification signed by the trusted oracle (`ProtocolConfig.oracle_pubkey` or fallback `ORACLE_PUBKEY_BYTES`) over `oath_pda (32) || violation_tx_sig (64)`.
+6. **Strict-subset recursive delegation.** `delegate_oath` enforces `child.spend_cap <= parent.remaining_budget()`, `child.per_tx_cap <= parent.per_tx_cap`, `child.expiry <= parent.expiry`, `child.allowed_action_types ⊆ parent.allowed_action_types`, `child.allowed_recipients ⊆ parent.allowed_recipients`, and `depth <= MAX_DELEGATION_DEPTH (3)`.
+7. **Safe rent reclamation.** `close_oath` requires `oath.is_terminal()` and `stake_vault.lamports() == 0` before closing the `Oath` account to the user.
+
 ## Reporting a Vulnerability
 
-If you discover a security vulnerability in the Oath Solana program or web client (scope enforcement bypass, staking/slashing logic flaw, PDA validation issue, or signature verification bug), do not open a public GitHub issue.
+If you discover a security vulnerability in the Oath Solana program, SDK, CLI, or web client (scope enforcement bypass, staking/slashing flaw, PDA validation issue, or signature verification bug), do not open a public GitHub issue.
 
 Send a report to `amar.kushwaha.dev@gmail.com` with:
 

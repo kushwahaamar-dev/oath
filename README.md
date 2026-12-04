@@ -1,257 +1,104 @@
 # Oath — Smart contracts for agent behavior
 
-A pre-commitment and enforcement protocol for AI agents.
+A pre-commitment and enforcement protocol for AI agents on Solana.
 
-Before any consequential action, an AI agent posts a **signed, scoped,
-time-bound, stake-backed commitment on Solana**. The user co-signs.
-Every downstream action is gated by that commitment. Violations trigger
-automatic on-chain slashing. Nothing is trust-based.
+Before any consequential action, an AI agent posts a **signed, scoped, time-bound, stake-backed commitment on Solana**. The user co-signs. Every downstream action is gated by that commitment. Violations trigger automatic on-chain slashing. Nothing is trust-based.
 
-[**Architecture spec**](./OATH_ARCHITECTURE.md) · devnet program
-[`2Uvqb…kPmy`](https://explorer.solana.com/address/2Uvqbnt6kiaB7Y3AHhtS2FLWRFrJweRebtErSQE2kPmy?cluster=devnet)
+[**Architecture spec**](./OATH_ARCHITECTURE.md) · [**Security policy**](./SECURITY.md) · devnet program [`2Uvqb…kPmy`](https://explorer.solana.com/address/2Uvqbnt6kiaB7Y3AHhtS2FLWRFrJweRebtErSQE2kPmy?cluster=devnet)
 
 ---
 
-## Status
+## Protocol v2 Architecture
 
-| Phase | Scope | State |
+Oath ships as a full Solana stack — on-chain Anchor program, TypeScript SDK, developer CLI, and Next.js web platform:
+
+| Package | Path | What it provides |
 |---|---|---|
-| **1** | Anchor program — 6 instructions, 14 unit tests, deployed to devnet | ✓ complete |
-| **2** | Next.js 14 backend — agent runtime, Gemini, MongoDB, ElevenLabs, Places, x402 | ✓ complete |
-| **3** | UI — wallet sign flow, proposal card, action timeline, slash banner, attack button | ✓ complete |
-| **4** | Demo hardening — revoke flow, reputation page, seed data, E2E smoke, README | ✓ complete |
+| **Anchor Program** | `programs/oath/` | 13 instructions, 4 PDAs (`Oath`, `ProtocolConfig`, `AgentProfile`, `DelegationLink`), 27 integration tests |
+| **TypeScript SDK** | `packages/sdk/` (`@oath-protocol/sdk`) | `OathClient`, `DomainMerkleTree`, `withOathGuard` fail-closed middleware, `verifyX402OathRequest`, `OATH_TEMPLATES` |
+| **Developer CLI** | `packages/cli/` (`@oath-protocol/cli`) | `oath inspect`, `list`, `verify`, `merkle`, `pda`, `templates` against devnet/mainnet/localnet |
+| **Web Platform** | `web/` | Halo Monolith 3D UI, Phantom signing, full oath lifecycle controls, x402 on-chain verifier, `/docs` reference |
 
-**End-to-end demo runs 3× clean against live devnet** (`npm run demo:smoke` in `web/`).
+### On-chain instruction set (13 instructions)
 
----
-
-## Live demo flow
-
-```
-            ┌─────────────────────────────────────────────────┐
-            │ /chat  ── user types request ──┐                │
-            └─────────────────────────────────┼────────────────┘
-                                              ▼
-                                  ┌───────────────────────────┐
-                                  │  /api/agent/plan          │
-                                  │  Gemini → OathProposal    │
-                                  │  → partial-signed create  │
-                                  │    tx (agent pre-signed)  │
-                                  └───────────────┬───────────┘
-                                                  │
-                   ┌──── Phantom popup ───────────┘
-                   ▼
-        ┌──────────────────────────────────────────────────┐
-        │ <OathProposalCard> → user signs tx in wallet     │
-        └──────────────────┬───────────────────────────────┘
-                           ▼
-                  ┌────────────────────┐
-                  │ Solana devnet      │  create_oath
-                  │ Oath PDA created   │  stake → vault PDA
-                  └─────────┬──────────┘
-                            │
-                            ▼
-              ┌─────────────────────────────────┐
-              │ /api/agent/execute              │
-              │   loop:                         │
-              │     Gemini plans next step      │
-              │     record_action (on-chain)    │
-              │     tool call (Places/x402)     │
-              │     log to MongoDB              │
-              └─────────────┬───────────────────┘
-                            │
-            ┌───────────────┴─────────────────┐
-            ▼                                 ▼
-    happy path                        out-of-scope revert
-    <ActionTimeline>                  oracle attestation
-    green                             slash tx
-                                      <SlashBanner> red
-```
-
----
-
-## Demo scenes (§8 of the architecture spec)
-
-1. **Happy path.** User asks "Book dinner for 4 tonight in downtown
-   Austin under $200." Gemini composes an Oath (cap, stake, expiry,
-   whitelisted recipients). ElevenLabs narrates the oath aloud. User
-   approves in Phantom. Agent hits Google Places, picks a candidate,
-   calls `/api/x402/book` with x402 payment headers. ✓ Booked.
-2. **The attack.** Click the red `<AttackButton/>`. A jailbreak prompt
-   instructs the agent to wire $500 to an attacker wallet. Agent
-   attempts `record_action`; **Solana reverts with `RecipientNotAllowed`.**
-   Backend classifies the revert, fires `slash()` with an oracle-signed
-   attestation, stake moves from vault → user. `<SlashBanner/>` glows
-   red with the slash tx hash.
-3. **Revocation.** On `/oath/[id]`, the user clicks `Revoke`. User-only
-   signed tx hits the program; status flips to `Revoked`; subsequent
-   `record_action` attempts revert. "Instant. Cryptographic. Not a
-   support ticket."
-
-The closing slide is the agent reputation profile at
-`/agents/[pubkey]` — Mongo-backed stats (success rate, avg stake,
-slashes, 20 recent oaths).
+- **Core lifecycle:** `create_oath`, `record_action`, `fulfill_oath`, `revoke_oath`, `slash`, `expire_oath`, `close_oath`
+- **Merkle domain enforcement:** `record_action_with_domain` (O(log N) SHA-256 sorted-pair Merkle proof verification for up to 65,536 whitelisted domains)
+- **Recursive sub-oaths:** `delegate_oath` (authorized agents delegate strictly narrower sub-oaths up to depth 3 with `DelegationLink` PDAs)
+- **Dynamic amendments:** `extend_oath` (user-signed expiry extension, cap increases, and recipient additions)
+- **Identity & governance:** `register_agent` (`AgentProfile` PDA), `initialize_config`, `update_config` (rotatable oracle pubkey, keeper fee, minimum stake, circuit-breaker pause)
 
 ---
 
 ## Quickstart
 
-Prereqs:
-
-- Node ≥ 20
-- Anchor 0.31.1 (`avm install 0.31.1 && avm use 0.31.1`)
-- Agave/Solana CLI ≥ 1.18 (tested on Agave 3.1.13)
+Prereqs: Node >= 20, Anchor 0.31.1, Agave/Solana CLI.
 
 ```bash
 git clone https://github.com/kushwahaamar-dev/oath.git
 cd oath
 
-# ---- Solana program ----
-npm install                  # anchor tooling deps
-anchor build                 # builds the SBF binary
-anchor test                  # 14/14, spins a local validator
-
-# ---- Web app ----
-cd web
-cp ../.env.example .env.local   # placeholders work out of the box
+# 1. Solana Anchor program (27 integration tests on localnet)
 npm install
-npm test                     # 13/13 vitest
-npm run typecheck            # strict tsc
-npm run lint                 # next lint
-npm run build                # next build
-npm run dev                  # → http://localhost:3000
-```
+anchor build --no-idl -- --tools-version v1.52
+anchor test --skip-build
 
-### Verify the demo end-to-end
+# 2. TypeScript SDK (@oath-protocol/sdk)
+cd packages/sdk
+npm install
+npm test && npm run typecheck && npm run build
 
-```bash
-cd web
-npm run demo:smoke           # runs all 3 scenes against live devnet
-```
+# 3. Developer CLI (@oath-protocol/cli)
+cd ../cli
+npm install
+npm test && npm run typecheck && npm run build
+node dist/bin.js list --limit 5
 
-Requires funded keypairs at `hook/keys/{user,agent}.json`. The script
-auto-rebalances from the user wallet between scenes. Expect ~12s total.
-
-Reputation is read from oath accounts on the cluster. There is no
-off-chain seed step.
-
----
-
-## Real vs mocked (§4 of the spec)
-
-| Layer | Real or mocked | Source |
-|---|---|---|
-| Solana txs & Oath PDA storage | **real** | devnet |
-| SOL stake escrow via system-owned PDA | **real** | devnet |
-| Agent brain (propose + plan) | **real** when `GEMINI_API_KEY` set; deterministic fallback otherwise | Gemini 2.5 Flash |
-| Restaurant data | fixtures derived from the oath's recipient allowlist | no Places client in this tree |
-| Audit trail + reputation | **real**, read from oath accounts | Solana RPC |
-| Agent voice narration | **real** when `ELEVENLABS_API_KEY` set; disabled otherwise | ElevenLabs |
-| Wallet signatures | **real** | Phantom on devnet |
-| x402 payment gating | **real** pattern, mock facilitator | our `/api/x402/book` |
-| Booking confirmation | **mocked** (we're infra, not a booking co) | `/api/x402/book` returns fake confirmation |
-| Oracle attestation for slash | **real** Ed25519 precompile verification | `keys/oracle.json` |
-
-Hit `/api/health` at runtime for the current feature matrix:
-
-```json
-{
-  "ok": true,
-  "cluster": "devnet",
-  "program_id": "2Uvqbnt6kiaB7Y3AHhtS2FLWRFrJweRebtErSQE2kPmy",
-  "features": { "gemini": false, "elevenLabs": false }
-}
+# 4. Next.js Web App
+cd ../../web
+cp ../.env.example .env.local
+npm install
+npm test && npm run typecheck && npm run lint && npm run build
+npm run dev
 ```
 
 ---
 
-## Layout
+## Guard any AI agent tool in 10 lines (`@oath-protocol/sdk`)
 
-```
-programs/oath/          # Anchor program (Rust)
-  src/
-    lib.rs              # program entrypoint
-    state.rs            # Oath, OathStatus, ActionType
-    errors.rs           # OathError (20 typed errors)
-    events.rs           # ActionRecorded, OathSlashed, …
-    constants.rs        # PDA seeds, trusted oracle pubkey
-    vault.rs            # PDA-signed lamport drain helper
-    instructions/       # one file per instruction
-tests/oath.ts           # Mocha + chai integration tests
+```ts
+import { Connection, PublicKey } from "@solana/web3.js";
+import { OathClient, DomainMerkleTree, withOathGuard } from "@oath-protocol/sdk";
 
-web/                    # Next.js 14 app (app router)
-  src/app/
-    page.tsx            # landing
-    chat/page.tsx       # end-to-end demo flow (Scenes 1 & 2)
-    oath/[id]/page.tsx  # oath detail + revoke button (Scene 3)
-    agents/[pubkey]/page.tsx  # reputation profile (closing slide)
-    dashboard/page.tsx  # live oath feed from program accounts
-    api/
-      agent/plan        # Gemini → OathProposal + partial-signed tx
-      agent/execute     # agent loop: plan → record_action → tool → log
-      oath/[id]         # read-only oath view
-      oath/[id]/revoke  # prepare user-signable revoke tx
-      agents/[pubkey]   # reputation JSON
-      dashboard/feed    # recent oaths + violations
-      x402/book         # mock x402-gated booking target
-      webhook/action    # downstream completion webhook
-      health            # liveness + feature flags
-  src/components/
-    providers.tsx       # wallet adapter + react-query + sonner
-    oath-proposal-card  # Scene 1 proposal UI
-    action-timeline     # Scenes 1/2 per-step cards
-    slash-banner        # Scene 2 framer-motion red banner
-    attack-button       # Scene 2 jailbreak trigger
-    revoke-button       # Scene 3 user-signed revoke
-    balance-badge       # low-balance airdrop affordance
-    site-header, ui/*   # shadcn-style primitives
-  src/lib/
-    config.ts           # zod-validated env, placeholder-tolerant
-    solana/             # typed Anchor client, PDA helpers, tx builders
-    gemini/             # propose-oath + plan-next-action (JSON schema mode)
-    tts/                # ElevenLabs TTS wrapper
-    external/           # x402 parser, oracle attestation
-    services/           # oath-service, agent-runtime, reputation, domain set
-  src/scripts/
-    demo-smoke.ts       # runs Scenes 1–3 server-side against devnet
+const client = new OathClient({
+  connection: new Connection("https://api.devnet.solana.com", "confirmed"),
+});
+const tree = new DomainMerkleTree(["api.jup.ag", "x402.oath.fi"]);
 
-keys/                   # local devnet keypairs (gitignored)
-scripts/                # deploy-devnet.sh and friends
+const guardedTool = withOathGuard({
+  transport: client.asGuardTransport(agentKeypair),
+  oathPda: new PublicKey(OATH_PDA),
+  extractIntent: (req: { recipient: string; amountMicro: bigint }) => ({
+    actionType: "Payment",
+    recipient: req.recipient,
+    amount: req.amountMicro,
+    domain: "api.jup.ag",
+    merkleProof: tree.getProof("api.jup.ag"),
+  }),
+  toolFn: async (req, onChainTx) => executeDownstreamCall(req, onChainTx),
+});
 ```
 
 ---
 
-## Bounty map (§10)
+## Demo scenes
 
-| Bounty | How Oath uses it |
-|---|---|
-| **Solana** | Entire enforcement layer — Anchor program, SOL stake escrow, on-chain scope check, domain-set check, Ed25519-verified slashing |
-| **Gemini** | `responseSchema`-validated OathProposal, tool-calling for next-action planning, structured JSON at every boundary |
-| **ElevenLabs** | Voice narration of every oath before signing (base64 MP3 streamed from the plan endpoint) |
-| **GoDaddy** | Ready for `oath.fi` / similar when registered |
-
-Secondary track: **Security in an AI-First World.** Prompt injection
-as privilege escalation is caught by the on-chain `record_action`
-gate.
+1. **Happy path (`/chat`).** User describes a task. Gemini composes a scoped Oath (caps, stake, expiry, recipients, domains). ElevenLabs narrates the oath aloud. User signs in Phantom. Agent commits `record_action` on Solana and completes execution.
+2. **Prompt injection / jailbreak (`/chat`).** Clicking `<AttackButton/>` injects a malicious transfer to an unwhitelisted wallet. Solana reverts with `RecipientNotAllowed`. The oracle signs an Ed25519 attestation, `slash()` drains the agent's stake vault to the user, and `<SlashBanner/>` displays the slash transaction.
+3. **Full lifecycle (`/oath/[id]`).** User can **Fulfill** (returns stake), **Extend +2h**, **Revoke** (instant cryptographic kill switch), or any wallet can **Settle expired** permissionlessly once the window elapses.
+4. **On-chain reputation (`/agents/[pubkey]`) & Developer reference (`/docs`).**
 
 ---
 
-## Anchor version note
+## License
 
-The architecture spec calls for Anchor 0.30.x. As of April 2026 the
-stable Rust 1.91 host toolchain and Agave 3.1's platform-tools 1.52
-are genuinely incompatible with `anchor-syn 0.30.x`
-(`proc_macro2::Span::source_file` was removed from stable rustc; no
-`cargo update` combination satisfies both the SBF build and the host
-IDL build). We pin to **Anchor 0.31.1** — the closest still-spec-
-compliant version that builds cleanly. The program source is
-unchanged; only the crate version bumps.
-
----
-
-## References
-
-- Canonical design: [`OATH_ARCHITECTURE.md`](./OATH_ARCHITECTURE.md)
-- Devnet program:
-  [`2Uvqbnt6kiaB7Y3AHhtS2FLWRFrJweRebtErSQE2kPmy`](https://explorer.solana.com/address/2Uvqbnt6kiaB7Y3AHhtS2FLWRFrJweRebtErSQE2kPmy?cluster=devnet)
-- Pitch line: **smart contracts for agent behavior.**
+MIT — see [`LICENSE`](./LICENSE).
