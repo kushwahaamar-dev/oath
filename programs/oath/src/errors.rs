@@ -103,6 +103,18 @@ pub enum OathError {
 
     #[msg("Keeper fee exceeds protocol maximum.")]
     KeeperFeeTooHigh,
+
+    #[msg("Parent oath is still active and unexpired; cascade revocation not permitted.")]
+    ParentOathStillActive,
+
+    #[msg("Delegation link does not match the provided parent and child oaths.")]
+    InvalidDelegationLink,
+
+    #[msg("Receipt sequence number does not match oath.action_count + 1.")]
+    InvalidReceiptSequence,
+
+    #[msg("Provided AgentProfile PDA does not match the oath's agent.")]
+    InvalidAgentProfile,
 }
 
 pub fn is_scope_violation(err: &OathError) -> bool {

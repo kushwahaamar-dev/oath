@@ -105,6 +105,7 @@ export async function buildCreateOathIx(params: {
       agent: params.agent,
       oath,
       stakeVault: vault,
+      agentProfile: null,
       systemProgram: SystemProgram.programId,
     } as never)
     .instruction();
@@ -206,6 +207,7 @@ export async function slashOath(params: {
       stakeVault: params.vault,
       instructionsSysvar: SYSVAR_INSTRUCTIONS_PUBKEY,
       config: null,
+      agentProfile: null,
       systemProgram: SystemProgram.programId,
     } as never)
     .instruction();
@@ -236,6 +238,7 @@ export async function buildRevokeIx(params: {
       oath: params.oath,
       agent: params.agent,
       stakeVault: params.vault,
+      agentProfile: null,
       systemProgram: SystemProgram.programId,
     } as never)
     .instruction();
@@ -255,6 +258,7 @@ export async function buildFulfillIx(params: {
       oath: params.oath,
       agent: params.agent,
       stakeVault: params.vault,
+      agentProfile: null,
       systemProgram: SystemProgram.programId,
     } as never)
     .instruction();

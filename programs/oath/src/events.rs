@@ -115,3 +115,22 @@ pub struct AgentRegistered {
     pub name: String,
     pub metadata_uri: String,
 }
+
+#[event]
+pub struct ActionReceiptCreated {
+    pub receipt: Pubkey,
+    pub oath: Pubkey,
+    pub seq: u32,
+    pub action_type: ActionType,
+    pub recipient: Pubkey,
+    pub amount: u64,
+    pub domain_hash: [u8; 32],
+}
+
+#[event]
+pub struct DelegationCascadeRevoked {
+    pub parent_oath: Pubkey,
+    pub child_oath: Pubkey,
+    pub caller: Pubkey,
+    pub returned_to_sub_agent: u64,
+}

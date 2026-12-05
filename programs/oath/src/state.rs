@@ -128,3 +128,21 @@ pub struct DelegationLink {
     pub created_at: i64,
     pub bump: u8,
 }
+
+/// Immutable on-chain proof of a pre-committed agent action.
+///
+/// PDA seeds: ["receipt", oath_pubkey, seq (u32 LE)].
+/// Enables downstream Solana programs and CPI callers to verify an
+/// agent's authorized action with a single account read.
+#[account]
+#[derive(InitSpace)]
+pub struct ActionReceipt {
+    pub oath: Pubkey,
+    pub seq: u32,
+    pub action_type: ActionType,
+    pub recipient: Pubkey,
+    pub amount: u64,
+    pub domain_hash: [u8; 32],
+    pub recorded_at: i64,
+    pub bump: u8,
+}

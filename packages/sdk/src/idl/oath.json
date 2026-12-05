@@ -8,6 +8,95 @@
   },
   "instructions": [
     {
+      "name": "cascade_revoke_delegated",
+      "docs": [
+        "Permissionless cascading revocation of a delegated sub-oath once its parent oath is inactive."
+      ],
+      "discriminator": [
+        223,
+        101,
+        185,
+        185,
+        174,
+        103,
+        208,
+        126
+      ],
+      "accounts": [
+        {
+          "name": "caller",
+          "signer": true
+        },
+        {
+          "name": "parent_oath"
+        },
+        {
+          "name": "child_oath",
+          "writable": true
+        },
+        {
+          "name": "delegation_link",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "child_oath"
+              }
+            ]
+          }
+        },
+        {
+          "name": "agent",
+          "writable": true,
+          "relations": [
+            "child_oath"
+          ]
+        },
+        {
+          "name": "child_stake_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "child_oath"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "close_oath",
       "docs": [
         "User-initiated rent reclamation on terminal oaths with empty vaults."
@@ -135,6 +224,11 @@
               }
             ]
           }
+        },
+        {
+          "name": "agent_profile",
+          "writable": true,
+          "optional": true
         },
         {
           "name": "system_program",
@@ -487,6 +581,11 @@
           }
         },
         {
+          "name": "agent_profile",
+          "writable": true,
+          "optional": true
+        },
+        {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
         }
@@ -628,6 +727,78 @@
       ]
     },
     {
+      "name": "record_action_with_receipt",
+      "docs": [
+        "Pre-commit an intended agent action and mint an immutable on-chain ActionReceipt PDA."
+      ],
+      "discriminator": [
+        151,
+        64,
+        125,
+        0,
+        216,
+        235,
+        218,
+        141
+      ],
+      "accounts": [
+        {
+          "name": "agent",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "oath"
+          ]
+        },
+        {
+          "name": "oath",
+          "writable": true
+        },
+        {
+          "name": "receipt",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  99,
+                  101,
+                  105,
+                  112,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "oath"
+              },
+              {
+                "kind": "arg",
+                "path": "args.expected_seq"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "RecordActionWithReceiptArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "register_agent",
       "docs": [
         "Register or update an on-chain AgentProfile identity and reputation PDA."
@@ -750,6 +921,11 @@
           }
         },
         {
+          "name": "agent_profile",
+          "writable": true,
+          "optional": true
+        },
+        {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
         }
@@ -837,6 +1013,11 @@
           }
         },
         {
+          "name": "agent_profile",
+          "writable": true,
+          "optional": true
+        },
+        {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
         }
@@ -909,6 +1090,19 @@
   ],
   "accounts": [
     {
+      "name": "ActionReceipt",
+      "discriminator": [
+        52,
+        35,
+        16,
+        111,
+        195,
+        40,
+        16,
+        69
+      ]
+    },
+    {
       "name": "AgentProfile",
       "discriminator": [
         60,
@@ -963,6 +1157,19 @@
   ],
   "events": [
     {
+      "name": "ActionReceiptCreated",
+      "discriminator": [
+        212,
+        161,
+        183,
+        5,
+        190,
+        238,
+        116,
+        145
+      ]
+    },
+    {
       "name": "ActionRecorded",
       "discriminator": [
         115,
@@ -1012,6 +1219,19 @@
         19,
         198,
         194
+      ]
+    },
+    {
+      "name": "DelegationCascadeRevoked",
+      "discriminator": [
+        81,
+        209,
+        183,
+        37,
+        250,
+        248,
+        145,
+        32
       ]
     },
     {
@@ -1302,9 +1522,130 @@
       "code": 6033,
       "name": "KeeperFeeTooHigh",
       "msg": "Keeper fee exceeds protocol maximum."
+    },
+    {
+      "code": 6034,
+      "name": "ParentOathStillActive",
+      "msg": "Parent oath is still active and unexpired; cascade revocation not permitted."
+    },
+    {
+      "code": 6035,
+      "name": "InvalidDelegationLink",
+      "msg": "Delegation link does not match the provided parent and child oaths."
+    },
+    {
+      "code": 6036,
+      "name": "InvalidReceiptSequence",
+      "msg": "Receipt sequence number does not match oath.action_count + 1."
+    },
+    {
+      "code": 6037,
+      "name": "InvalidAgentProfile",
+      "msg": "Provided AgentProfile PDA does not match the oath's agent."
     }
   ],
   "types": [
+    {
+      "name": "ActionReceipt",
+      "docs": [
+        "Immutable on-chain proof of a pre-committed agent action.",
+        "",
+        "PDA seeds: [\"receipt\", oath_pubkey, seq (u32 LE)].",
+        "Enables downstream Solana programs and CPI callers to verify an",
+        "agent's authorized action with a single account read."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "oath",
+            "type": "pubkey"
+          },
+          {
+            "name": "seq",
+            "type": "u32"
+          },
+          {
+            "name": "action_type",
+            "type": {
+              "defined": {
+                "name": "ActionType"
+              }
+            }
+          },
+          {
+            "name": "recipient",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "domain_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "recorded_at",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ActionReceiptCreated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "receipt",
+            "type": "pubkey"
+          },
+          {
+            "name": "oath",
+            "type": "pubkey"
+          },
+          {
+            "name": "seq",
+            "type": "u32"
+          },
+          {
+            "name": "action_type",
+            "type": {
+              "defined": {
+                "name": "ActionType"
+              }
+            }
+          },
+          {
+            "name": "recipient",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "domain_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        ]
+      }
+    },
     {
       "name": "ActionRecorded",
       "type": {
@@ -1585,6 +1926,30 @@
           {
             "name": "expiry",
             "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "DelegationCascadeRevoked",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "parent_oath",
+            "type": "pubkey"
+          },
+          {
+            "name": "child_oath",
+            "type": "pubkey"
+          },
+          {
+            "name": "caller",
+            "type": "pubkey"
+          },
+          {
+            "name": "returned_to_sub_agent",
+            "type": "u64"
           }
         ]
       }
@@ -2161,6 +2526,49 @@
       "type": {
         "kind": "struct",
         "fields": [
+          {
+            "name": "action_type",
+            "type": {
+              "defined": {
+                "name": "ActionType"
+              }
+            }
+          },
+          {
+            "name": "recipient",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "domain",
+            "type": "string"
+          },
+          {
+            "name": "merkle_proof",
+            "type": {
+              "vec": {
+                "array": [
+                  "u8",
+                  32
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "RecordActionWithReceiptArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "expected_seq",
+            "type": "u32"
+          },
           {
             "name": "action_type",
             "type": {

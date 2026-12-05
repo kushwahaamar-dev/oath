@@ -15,6 +15,9 @@ pub const AGENT_SEED: &[u8] = b"agent";
 /// PDA seed prefix for a DelegationLink account (recursive sub-oaths).
 pub const DELEGATION_SEED: &[u8] = b"delegation";
 
+/// PDA seed prefix for an immutable on-chain ActionReceipt account.
+pub const RECEIPT_SEED: &[u8] = b"receipt";
+
 /// Maximum length of the plain-text purpose URI stored on-chain.
 pub const MAX_PURPOSE_URI_LEN: usize = 128;
 

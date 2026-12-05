@@ -4,10 +4,10 @@ use anchor_lang::solana_program::sysvar::instructions::{
     load_instruction_at_checked, ID as INSTRUCTIONS_SYSVAR_ID,
 };
 
-use crate::constants::{oracle_pubkey, CONFIG_SEED, VAULT_SEED};
+use crate::constants::{oracle_pubkey, AGENT_SEED, CONFIG_SEED, VAULT_SEED};
 use crate::errors::OathError;
 use crate::events::OathSlashed;
-use crate::state::{Oath, OathStatus, ProtocolConfig};
+use crate::state::{AgentProfile, Oath, OathStatus, ProtocolConfig};
 use crate::vault;
 
 /// A slash is authorized by an Ed25519 signature from the oracle
@@ -52,6 +52,9 @@ pub struct Slash<'info> {
     )]
     pub config: Option<Account<'info, ProtocolConfig>>,
 
+    #[account(mut)]
+    pub agent_profile: Option<Account<'info, AgentProfile>>,
+
     pub system_program: Program<'info, System>,
 }
 
@@ -91,6 +94,21 @@ pub fn handler(ctx: Context<Slash>, args: SlashArgs) -> Result<()> {
     )?;
 
     oath.status = OathStatus::Slashed;
+
+    if let Some(profile) = ctx.accounts.agent_profile.as_mut() {
+        let (expected_pda, _) =
+            Pubkey::find_program_address(&[AGENT_SEED, oath.agent.as_ref()], ctx.program_id);
+        require_keys_eq!(profile.key(), expected_pda, OathError::InvalidAgentProfile);
+        require_keys_eq!(profile.agent, oath.agent, OathError::InvalidAgentProfile);
+        profile.oaths_slashed = profile
+            .oaths_slashed
+            .checked_add(1)
+            .ok_or(OathError::MathOverflow)?;
+        profile.total_slashed_lamports = profile
+            .total_slashed_lamports
+            .checked_add(to_user)
+            .ok_or(OathError::MathOverflow)?;
+    }
 
     emit!(OathSlashed {
         oath: oath.key(),

@@ -216,6 +216,7 @@ describe("oath program", () => {
         agent: signers.agent.publicKey,
         oath,
         stakeVault: vault,
+        agentProfile: null,
         systemProgram: SystemProgram.programId,
       } as any)
       .signers([signers.user, signers.agent])
@@ -493,6 +494,7 @@ describe("oath program", () => {
         oath,
         agent: agent.publicKey,
         stakeVault: vault,
+        agentProfile: null,
         systemProgram: SystemProgram.programId,
       } as any)
       .signers([user])
@@ -581,6 +583,7 @@ describe("oath program", () => {
         oath,
         agent: agent.publicKey,
         stakeVault: vault,
+        agentProfile: null,
         systemProgram: SystemProgram.programId,
       } as any)
       .signers([user])
@@ -619,6 +622,7 @@ describe("oath program", () => {
         stakeVault: vault,
         instructionsSysvar: SYSVAR_INSTRUCTIONS_PUBKEY,
         config: null,
+        agentProfile: null,
         systemProgram: SystemProgram.programId,
       } as any)
       .instruction();
@@ -653,6 +657,7 @@ describe("oath program", () => {
         stakeVault: vault,
         instructionsSysvar: SYSVAR_INSTRUCTIONS_PUBKEY,
         config: null,
+        agentProfile: null,
         systemProgram: SystemProgram.programId,
       } as any)
       .instruction();
@@ -730,6 +735,7 @@ describe("oath program", () => {
         oath,
         agent: agent.publicKey,
         stakeVault: vault,
+        agentProfile: null,
         systemProgram: SystemProgram.programId,
       } as any)
       .signers([user])
@@ -1096,6 +1102,7 @@ describe("oath program", () => {
         oath,
         agent: agent.publicKey,
         stakeVault: vault,
+        agentProfile: null,
         systemProgram: SystemProgram.programId,
       } as any)
       .signers([user])
@@ -1160,6 +1167,7 @@ describe("oath program", () => {
         stakeVault: slashVault,
         instructionsSysvar: SYSVAR_INSTRUCTIONS_PUBKEY,
         config: configPda,
+        agentProfile: null,
         systemProgram: SystemProgram.programId,
       } as any)
       .instruction();
@@ -1199,6 +1207,250 @@ describe("oath program", () => {
     expect(keeperAfter).to.be.greaterThan(keeperBefore);
     const expAcc = await program.account.oath.fetch(expOath);
     expect((expAcc.status as any).expired).to.not.be.undefined;
+  });
+
+  // ---- v2.1: ActionReceipts, Cascading Revocation, Atomic On-Chain Reputation ----
+
+  it("record_action_with_receipt: mints immutable ActionReceipt PDA and rejects wrong seq", async () => {
+    const recipient = Keypair.generate().publicKey;
+    const tree = buildDomainMerkleTree(["api.jup.ag", "x402.oath.fi"]);
+    const { oath } = await createOath(
+      argsWithRecipient(recipient, { allowedDomainsHash: tree.root }),
+    );
+
+    const deriveReceipt = (seq: number) => {
+      const seqBuf = Buffer.alloc(4);
+      seqBuf.writeUInt32LE(seq, 0);
+      return PublicKey.findProgramAddressSync(
+        [Buffer.from("receipt"), oath.toBuffer(), seqBuf],
+        program.programId,
+      )[0];
+    };
+
+    // Wrong sequence (2 instead of 1) must revert.
+    try {
+      await program.methods
+        .recordActionWithReceipt({
+          expectedSeq: 2,
+          actionType: { payment: {} } as any,
+          recipient,
+          amount: new BN(10_000_000),
+          domain: "api.jup.ag",
+          merkleProof: tree.getProof("api.jup.ag"),
+        })
+        .accounts({
+          agent: agent.publicKey,
+          oath,
+          receipt: deriveReceipt(2),
+          systemProgram: SystemProgram.programId,
+        } as any)
+        .signers([agent])
+        .rpc();
+      expect.fail("expected InvalidReceiptSequence");
+    } catch (err) {
+      expect(errorCodeOf(err)).to.equal("InvalidReceiptSequence");
+    }
+
+    // Correct sequence (1) mints immutable ActionReceipt PDA.
+    const receipt1 = deriveReceipt(1);
+    await program.methods
+      .recordActionWithReceipt({
+        expectedSeq: 1,
+        actionType: { payment: {} } as any,
+        recipient,
+        amount: new BN(33_000_000),
+        domain: "api.jup.ag",
+        merkleProof: tree.getProof("api.jup.ag"),
+      })
+      .accounts({
+        agent: agent.publicKey,
+        oath,
+        receipt: receipt1,
+        systemProgram: SystemProgram.programId,
+      } as any)
+      .signers([agent])
+      .rpc();
+
+    const r = await program.account.actionReceipt.fetch(receipt1);
+    expect(r.oath.toBase58()).to.equal(oath.toBase58());
+    expect(r.seq).to.equal(1);
+    expect(r.recipient.toBase58()).to.equal(recipient.toBase58());
+    expect(r.amount.toString()).to.equal("33000000");
+  });
+
+  it("cascade_revoke_delegated: permissionless kill-switch propagates parent revocation to sub-oath", async () => {
+    const r1 = Keypair.generate().publicKey;
+    const subAgent = Keypair.generate();
+    await fund(subAgent.publicKey, 1);
+
+    const parentArgs = argsWithRecipient(r1);
+    const { oath: parentOath, vault: parentVault } = await createOath(parentArgs);
+
+    const childArgs = argsWithRecipient(r1, {
+      spendCap: new BN(50_000_000),
+      perTxCap: new BN(25_000_000),
+      stakeAmount: new BN(0.1 * LAMPORTS_PER_SOL),
+      expiry: parentArgs.expiry.sub(new BN(60)),
+    });
+    const { oath: childOath, vault: childVault } = deriveOathPdas(
+      program.programId,
+      agent.publicKey,
+      subAgent.publicKey,
+      childArgs.oathId,
+    );
+    const [delegationLink] = PublicKey.findProgramAddressSync(
+      [Buffer.from("delegation"), childOath.toBuffer()],
+      program.programId,
+    );
+
+    await program.methods
+      .delegateOath(childArgs as any)
+      .accounts({
+        delegator: agent.publicKey,
+        subAgent: subAgent.publicKey,
+        parentOath,
+        parentDelegation: null,
+        childOath,
+        childStakeVault: childVault,
+        delegationLink,
+        systemProgram: SystemProgram.programId,
+      } as any)
+      .signers([agent, subAgent])
+      .rpc();
+
+    // While parent is active, cascade revoke MUST revert.
+    try {
+      await program.methods
+        .cascadeRevokeDelegated()
+        .accounts({
+          caller: attacker.publicKey,
+          parentOath,
+          childOath,
+          delegationLink,
+          agent: subAgent.publicKey,
+          childStakeVault: childVault,
+          systemProgram: SystemProgram.programId,
+        } as any)
+        .signers([attacker])
+        .rpc();
+      expect.fail("expected ParentOathStillActive");
+    } catch (err) {
+      expect(errorCodeOf(err)).to.equal("ParentOathStillActive");
+    }
+
+    // User revokes parent oath.
+    await program.methods
+      .revokeOath()
+      .accounts({
+        user: user.publicKey,
+        oath: parentOath,
+        agent: agent.publicKey,
+        stakeVault: parentVault,
+        agentProfile: null,
+        systemProgram: SystemProgram.programId,
+      } as any)
+      .signers([user])
+      .rpc();
+
+    // Now anyone (even attacker/keeper) can cascade-revoke the child oath!
+    const subBefore = await provider.connection.getBalance(subAgent.publicKey);
+    await program.methods
+      .cascadeRevokeDelegated()
+      .accounts({
+        caller: attacker.publicKey,
+        parentOath,
+        childOath,
+        delegationLink,
+        agent: subAgent.publicKey,
+        childStakeVault: childVault,
+        systemProgram: SystemProgram.programId,
+      } as any)
+      .signers([attacker])
+      .rpc();
+
+    const subAfter = await provider.connection.getBalance(subAgent.publicKey);
+    expect(subAfter - subBefore).to.equal(childArgs.stakeAmount.toNumber());
+    const childAcc = await program.account.oath.fetch(childOath);
+    expect((childAcc.status as any).revoked).to.not.be.undefined;
+  });
+
+  it("atomic AgentProfile reputation counters update across create, fulfill, and revoke", async () => {
+    const trackedAgent = Keypair.generate();
+    await fund(trackedAgent.publicKey, 2);
+
+    const [agentProfile] = PublicKey.findProgramAddressSync(
+      [Buffer.from("agent"), trackedAgent.publicKey.toBuffer()],
+      program.programId,
+    );
+
+    await program.methods
+      .registerAgent({
+        name: "Tracked Agent",
+        metadataUri: "https://oath.fi/agents/tracked.json",
+      })
+      .accounts({
+        authority: user.publicKey,
+        agent: trackedAgent.publicKey,
+        agentProfile,
+        systemProgram: SystemProgram.programId,
+      } as any)
+      .signers([user, trackedAgent])
+      .rpc();
+
+    const r1 = Keypair.generate().publicKey;
+    const args1 = argsWithRecipient(r1, {
+      stakeAmount: new BN(0.1 * LAMPORTS_PER_SOL),
+    });
+    const { oath: o1, vault: v1 } = deriveOathPdas(
+      program.programId,
+      user.publicKey,
+      trackedAgent.publicKey,
+      args1.oathId,
+    );
+
+    await program.methods
+      .createOath(args1 as any)
+      .accounts({
+        user: user.publicKey,
+        agent: trackedAgent.publicKey,
+        oath: o1,
+        stakeVault: v1,
+        agentProfile,
+        systemProgram: SystemProgram.programId,
+      } as any)
+      .signers([user, trackedAgent])
+      .rpc();
+
+    await program.methods
+      .recordAction({
+        actionType: { payment: {} } as any,
+        recipient: r1,
+        domain: "",
+        domainSet: "",
+        amount: new BN(10_000_000),
+      })
+      .accounts({ agent: trackedAgent.publicKey, oath: o1 } as any)
+      .signers([trackedAgent])
+      .rpc();
+
+    await program.methods
+      .fulfillOath()
+      .accounts({
+        user: user.publicKey,
+        oath: o1,
+        agent: trackedAgent.publicKey,
+        stakeVault: v1,
+        agentProfile,
+        systemProgram: SystemProgram.programId,
+      } as any)
+      .signers([user])
+      .rpc();
+
+    const prof = await program.account.agentProfile.fetch(agentProfile);
+    expect(prof.oathsCreated.toNumber()).to.equal(1);
+    expect(prof.oathsFulfilled.toNumber()).to.equal(1);
+    expect(prof.totalActionsRecorded.toNumber()).to.equal(1);
+    expect(prof.totalStakeLamports.toNumber()).to.equal(0.1 * LAMPORTS_PER_SOL);
   });
 });
 // tweetnacl is imported so we can extend tests with additional

@@ -65,6 +65,14 @@ pub mod oath {
         instructions::record_action_with_domain::handler(ctx, args)
     }
 
+    /// Pre-commit an intended agent action and mint an immutable on-chain ActionReceipt PDA.
+    pub fn record_action_with_receipt(
+        ctx: Context<RecordActionWithReceipt>,
+        args: RecordActionWithReceiptArgs,
+    ) -> Result<()> {
+        instructions::record_action_with_receipt::handler(ctx, args)
+    }
+
     /// User-signed extension of expiry, spend caps, or whitelisted recipients.
     pub fn extend_oath(ctx: Context<ExtendOath>, args: ExtendOathArgs) -> Result<()> {
         instructions::extend_oath::handler(ctx, args)
@@ -73,6 +81,11 @@ pub mod oath {
     /// Delegate a strictly narrower recursive sub-oath from an authorized agent to a sub-agent.
     pub fn delegate_oath(ctx: Context<DelegateOath>, args: CreateOathArgs) -> Result<()> {
         instructions::delegate_oath::handler(ctx, args)
+    }
+
+    /// Permissionless cascading revocation of a delegated sub-oath once its parent oath is inactive.
+    pub fn cascade_revoke_delegated(ctx: Context<CascadeRevokeDelegated>) -> Result<()> {
+        instructions::cascade_revoke_delegated::handler(ctx)
     }
 
     /// User-initiated revocation. Status -> Revoked and stake returns to agent.
