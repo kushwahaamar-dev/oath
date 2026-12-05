@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ExternalLink, ShieldCheck, Terminal, Cpu, GitBranch } from "lucide-react";
 
+import { ScopePlayground } from "@/components/docs/scope-playground";
 import { SiteHeader } from "@/components/site-header";
 import { Badge } from "@/components/ui/badge";
 import { env } from "@/lib/config";
@@ -13,10 +14,12 @@ export const metadata = {
 };
 
 const INSTRUCTIONS = [
-  { name: "create_oath", signer: "User + Agent", desc: "Allocates Oath PDA, locks agent SOL stake in system-owned Vault PDA." },
+  { name: "create_oath", signer: "User + Agent", desc: "Allocates Oath PDA, locks agent SOL stake in system-owned Vault PDA, optionally updates AgentProfile." },
   { name: "record_action", signer: "Agent", desc: "Pre-commits action against caps, recipients, action types, and domain set." },
-  { name: "record_action_with_domain", signer: "Agent", desc: "Verifies O(log N) SHA-256 sorted-pair Merkle proof for large domain allowlists." },
+  { name: "record_action_with_domain", signer: "Agent", desc: "Verifies O(log N) SHA-256 sorted-pair Merkle proof for up to 65,536 whitelisted domains." },
+  { name: "record_action_with_receipt", signer: "Agent", desc: "Records action and mints an immutable ActionReceipt PDA for on-chain CPI verification." },
   { name: "delegate_oath", signer: "Agent + Sub-Agent", desc: "Issues a strictly narrower recursive sub-oath (max depth 3) with DelegationLink PDA." },
+  { name: "cascade_revoke_delegated", signer: "Permissionless", desc: "Propagates parent oath revocation or expiry down to active delegated child sub-oaths." },
   { name: "extend_oath", signer: "User", desc: "Extends expiry, raises spend/per-tx caps, or appends whitelisted recipients." },
   { name: "revoke_oath", signer: "User", desc: "Instant cryptographic kill switch. Status -> Revoked, stake returned." },
   { name: "slash", signer: "Permissionless", desc: "Verifies Ed25519 oracle attestation via instructions sysvar; drains vault to user." },
@@ -133,6 +136,9 @@ export default function DocsPage(): JSX.Element {
             />
           </section>
 
+          {/* Interactive live devnet simulator */}
+          <ScopePlayground />
+
           {/* SDK snippet */}
           <section className="chamber-surface rounded-[24px] border border-white/10 p-6 space-y-4">
             <div className="flex items-center justify-between">
@@ -183,7 +189,7 @@ export default function DocsPage(): JSX.Element {
           <section className="chamber-surface overflow-hidden rounded-[24px] border border-white/10">
             <div className="border-b border-white/10 px-6 py-4">
               <div className="font-mono text-[10px] uppercase tracking-[0.28em] text-muted-foreground">
-                Anchor Program · 13 Instructions · 4 PDAs
+                Anchor Program · 15 Instructions · 5 PDAs
               </div>
               <h2 className="mt-1 font-display text-2xl">On-chain instruction set</h2>
             </div>
