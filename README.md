@@ -8,24 +8,39 @@ Before any consequential action, an AI agent posts a **signed, scoped, time-boun
 
 ---
 
-## Protocol v2 Architecture
+## Protocol v2.1 Stack
 
-Oath ships as a full Solana stack — on-chain Anchor program, TypeScript SDK, developer CLI, and Next.js web platform:
+Oath ships as a complete 6-part Solana ecosystem stack:
 
 | Package | Path | What it provides |
 |---|---|---|
-| **Anchor Program** | `programs/oath/` | 13 instructions, 4 PDAs (`Oath`, `ProtocolConfig`, `AgentProfile`, `DelegationLink`), 27 integration tests |
-| **TypeScript SDK** | `packages/sdk/` (`@oath-protocol/sdk`) | `OathClient`, `DomainMerkleTree`, `withOathGuard` fail-closed middleware, `verifyX402OathRequest`, `OATH_TEMPLATES` |
+| **Anchor Program** | `programs/oath/` | 15 instructions, 5 PDAs (`Oath`, `ProtocolConfig`, `AgentProfile`, `DelegationLink`, `ActionReceipt`), 30 localnet tests |
+| **TypeScript SDK** | `packages/sdk/` (`@oath-protocol/sdk`) | `OathClient`, `DomainMerkleTree`, `withOathGuard`, Vercel AI / Function-Calling / HTTP Fetch adapters, x402 verifier, `OATH_TEMPLATES` |
 | **Developer CLI** | `packages/cli/` (`@oath-protocol/cli`) | `oath inspect`, `list`, `verify`, `merkle`, `pda`, `templates` against devnet/mainnet/localnet |
-| **Web Platform** | `web/` | Halo Monolith 3D UI, Phantom signing, full oath lifecycle controls, x402 on-chain verifier, `/docs` reference |
+| **MCP Server** | `packages/mcp/` (`@oath-protocol/mcp`) | JSON-RPC 2.0 stdio MCP server exposing 6 Solana Oath tools to Claude Desktop, Cursor, and any MCP client |
+| **Keeper Daemon** | `packages/keeper/` (`@oath-protocol/keeper`) | Permissionless Solana bot settling expired oaths (`expire_oath`) and executing `cascade_revoke_delegated` |
+| **Web Platform** | `web/` | Halo Monolith 3D UI, Phantom signing, full oath lifecycle controls, x402 on-chain gate, `/docs` + live Devnet Scope Playground |
 
-### On-chain instruction set (13 instructions)
+---
 
-- **Core lifecycle:** `create_oath`, `record_action`, `fulfill_oath`, `revoke_oath`, `slash`, `expire_oath`, `close_oath`
-- **Merkle domain enforcement:** `record_action_with_domain` (O(log N) SHA-256 sorted-pair Merkle proof verification for up to 65,536 whitelisted domains)
-- **Recursive sub-oaths:** `delegate_oath` (authorized agents delegate strictly narrower sub-oaths up to depth 3 with `DelegationLink` PDAs)
-- **Dynamic amendments:** `extend_oath` (user-signed expiry extension, cap increases, and recipient additions)
-- **Identity & governance:** `register_agent` (`AgentProfile` PDA), `initialize_config`, `update_config` (rotatable oracle pubkey, keeper fee, minimum stake, circuit-breaker pause)
+## Measured Compute Units (Agave 4.2.2, `platform-tools v1.52`)
+
+Captured directly from localnet SBF execution logs across the 30-test Anchor suite:
+
+| Instruction | Measured CU range | Role |
+|---|---|---|
+| `record_action` | 3,894 – 5,058 CU | Hot-path on-chain scope + cap gate |
+| `record_action_with_domain` | 5,196 – 5,227 CU | Hot-path gate + SHA-256 Merkle domain proof |
+| `record_action_with_receipt` | 10,967 – 12,041 CU | Gate + Merkle proof + immutable `ActionReceipt` PDA |
+| `extend_oath` | 3,829 – 4,179 CU | User-signed expiry, cap, or recipient extension |
+| `close_oath` | 4,627 – 5,669 CU | Rent reclamation on terminal oaths |
+| `revoke_oath` | 8,553 CU | User instant cryptographic kill-switch |
+| `fulfill_oath` | 8,509 – 11,843 CU | Happy-path close + atomic `AgentProfile` update |
+| `slash` | 7,772 – 11,661 CU | Ed25519 sysvar oracle verification + vault drain |
+| `cascade_revoke_delegated` | 10,148 – 11,998 CU | Permissionless cascading revocation of sub-oath |
+| `expire_oath` | 12,429 CU | Permissionless expiry settlement + keeper fee |
+| `create_oath` | 12,636 – 25,541 CU | Oath PDA init + SOL stake transfer into vault PDA |
+| `delegate_oath` | 23,145 – 33,816 CU | Recursive sub-oath + strict subset check + `DelegationLink` |
 
 ---
 
@@ -37,31 +52,48 @@ Prereqs: Node >= 20, Anchor 0.31.1, Agave/Solana CLI.
 git clone https://github.com/kushwahaamar-dev/oath.git
 cd oath
 
-# 1. Solana Anchor program (27 integration tests on localnet)
+# 1. Solana Anchor program (30 integration tests on localnet)
 npm install
 anchor build --no-idl -- --tools-version v1.52
 anchor test --skip-build
 
 # 2. TypeScript SDK (@oath-protocol/sdk)
-cd packages/sdk
-npm install
-npm test && npm run typecheck && npm run build
+cd packages/sdk && npm install && npm test && npm run typecheck && npm run build
 
 # 3. Developer CLI (@oath-protocol/cli)
-cd ../cli
-npm install
-npm test && npm run typecheck && npm run build
+cd ../cli && npm install && npm test && npm run build
 node dist/bin.js list --limit 5
 
-# 4. Next.js Web App
-cd ../../web
-cp ../.env.example .env.local
-npm install
-npm test && npm run typecheck && npm run lint && npm run build
+# 4. MCP Server (@oath-protocol/mcp)
+cd ../mcp && npm install && npm test && npm run build
+
+# 5. Permissionless Keeper (@oath-protocol/keeper)
+cd ../keeper && npm install && npm test && npm run build
+node dist/bin.js --dry-run
+
+# 6. Next.js Web App
+cd ../../web && cp ../.env.example .env.local
+npm install && npm test && npm run typecheck && npm run lint && npm run build
 npm run dev
 ```
 
 ---
+
+## Connect Oath to any MCP Client (`@oath-protocol/mcp`)
+
+```json
+{
+  "mcpServers": {
+    "oath": {
+      "command": "node",
+      "args": ["/path/to/oath/packages/mcp/dist/bin.js"],
+      "env": {
+        "SOLANA_RPC_URL": "https://api.devnet.solana.com"
+      }
+    }
+  }
+}
+```
 
 ## Guard any AI agent tool in 10 lines (`@oath-protocol/sdk`)
 
@@ -87,15 +119,6 @@ const guardedTool = withOathGuard({
   toolFn: async (req, onChainTx) => executeDownstreamCall(req, onChainTx),
 });
 ```
-
----
-
-## Demo scenes
-
-1. **Happy path (`/chat`).** User describes a task. Gemini composes a scoped Oath (caps, stake, expiry, recipients, domains). ElevenLabs narrates the oath aloud. User signs in Phantom. Agent commits `record_action` on Solana and completes execution.
-2. **Prompt injection / jailbreak (`/chat`).** Clicking `<AttackButton/>` injects a malicious transfer to an unwhitelisted wallet. Solana reverts with `RecipientNotAllowed`. The oracle signs an Ed25519 attestation, `slash()` drains the agent's stake vault to the user, and `<SlashBanner/>` displays the slash transaction.
-3. **Full lifecycle (`/oath/[id]`).** User can **Fulfill** (returns stake), **Extend +2h**, **Revoke** (instant cryptographic kill switch), or any wallet can **Settle expired** permissionlessly once the window elapses.
-4. **On-chain reputation (`/agents/[pubkey]`) & Developer reference (`/docs`).**
 
 ---
 

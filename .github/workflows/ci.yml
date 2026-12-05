@@ -37,18 +37,37 @@ jobs:
       - name: Build SDK dependency
         working-directory: packages/sdk
         run: npm ci && npm run build
-      - name: Install CLI dependencies
+      - name: Install, typecheck, build, and test CLI
         working-directory: packages/cli
-        run: npm ci
-      - name: Typecheck CLI
-        working-directory: packages/cli
-        run: npm run typecheck
-      - name: Build CLI
-        working-directory: packages/cli
-        run: npm run build
-      - name: Run CLI tests
-        working-directory: packages/cli
-        run: npm test
+        run: npm ci && npm run typecheck && npm run build && npm test
+
+  mcp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Build SDK dependency
+        working-directory: packages/sdk
+        run: npm ci && npm run build
+      - name: Install, typecheck, build, and test MCP server
+        working-directory: packages/mcp
+        run: npm ci && npm run typecheck && npm run build && npm test
+
+  keeper:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Build SDK dependency
+        working-directory: packages/sdk
+        run: npm ci && npm run build
+      - name: Install, typecheck, build, and test Keeper
+        working-directory: packages/keeper
+        run: npm ci && npm run typecheck && npm run build && npm test
 
   web:
     runs-on: ubuntu-latest
