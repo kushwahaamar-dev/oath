@@ -1,0 +1,26 @@
+{
+  "name": "@oath-protocol/keeper",
+  "version": "0.2.0",
+  "description": "Permissionless Solana keeper daemon for Oath — settles expired oaths and executes cascading revocation across delegated sub-oaths.",
+  "type": "module",
+  "bin": {
+    "oath-keeper": "./dist/bin.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && chmod +x dist/bin.js",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@oath-protocol/sdk": "file:../sdk",
+    "@solana/web3.js": "^1.95.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.7.4",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.3"
+  }
+}
