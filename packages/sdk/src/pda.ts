@@ -6,6 +6,7 @@ import {
   DEFAULT_PROGRAM_ID,
   DELEGATION_SEED,
   OATH_SEED,
+  RECEIPT_SEED,
   VAULT_SEED,
 } from "./constants.js";
 
@@ -70,6 +71,19 @@ export function deriveDelegationLinkPda(
 ): [PublicKey, number] {
   return PublicKey.findProgramAddressSync(
     [DELEGATION_SEED, childOath.toBuffer()],
+    programId,
+  );
+}
+
+export function deriveActionReceiptPda(
+  oathPda: PublicKey,
+  seq: number,
+  programId: PublicKey = DEFAULT_PROGRAM_ID,
+): [PublicKey, number] {
+  const seqBuf = Buffer.alloc(4);
+  seqBuf.writeUInt32LE(seq, 0);
+  return PublicKey.findProgramAddressSync(
+    [RECEIPT_SEED, oathPda.toBuffer(), seqBuf],
     programId,
   );
 }

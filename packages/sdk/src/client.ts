@@ -15,6 +15,7 @@ import { DEFAULT_PROGRAM_ID } from "./constants.js";
 import type { OathGuardTransport } from "./guard.js";
 import { buildEd25519AttestationIx } from "./oracle.js";
 import {
+  deriveActionReceiptPda,
   deriveAgentProfilePda,
   deriveConfigPda,
   deriveDelegationLinkPda,
@@ -23,6 +24,7 @@ import {
 import { verifyActionScope } from "./scope.js";
 import type {
   ActionIntent,
+  ActionReceiptView,
   ActionType,
   AgentProfileView,
   DelegationLinkView,
@@ -243,6 +245,43 @@ export class OathClient {
     };
   }
 
+  async fetchAllDelegationLinks(): Promise<DelegationLinkView[]> {
+    const rows = (await (this.program.account as any).delegationLink.all()) as Array<{
+      publicKey: PublicKey;
+      account: Record<string, any>;
+    }>;
+    return rows.map((r) => ({
+      pda: r.publicKey,
+      parentOath: r.account.parentOath,
+      childOath: r.account.childOath,
+      delegator: r.account.delegator,
+      subAgent: r.account.subAgent,
+      depth: r.account.depth,
+      createdAt: r.account.createdAt.toNumber(),
+      bump: r.account.bump,
+    }));
+  }
+
+  async fetchActionReceipt(
+    oathPda: PublicKey,
+    seq: number,
+  ): Promise<ActionReceiptView | null> {
+    const [pda] = deriveActionReceiptPda(oathPda, seq, this.programId);
+    const raw = await (this.program.account as any).actionReceipt.fetchNullable(pda);
+    if (!raw) return null;
+    return {
+      pda,
+      oath: raw.oath,
+      seq: raw.seq,
+      actionType: parseActionType(raw.actionType),
+      recipient: raw.recipient,
+      amount: BigInt((raw.amount as anchor.BN).toString()),
+      domainHash: Uint8Array.from(raw.domainHash as number[]),
+      recordedAt: raw.recordedAt.toNumber(),
+      bump: raw.bump,
+    };
+  }
+
   async verifyOnChain(
     oathPda: PublicKey,
     intent: ActionIntent,
@@ -276,6 +315,7 @@ export class OathClient {
     allowedRecipients: PublicKey[];
     allowedDomainsHash: Uint8Array;
     expiry: number;
+    agentProfile?: PublicKey | null;
   }): Promise<{ ix: TransactionInstruction; oath: PublicKey; vault: PublicKey }> {
     const { oath, vault } = deriveOathPdas(
       params.user,
@@ -301,6 +341,7 @@ export class OathClient {
         agent: params.agent,
         oath,
         stakeVault: vault,
+        agentProfile: params.agentProfile ?? null,
         systemProgram: SystemProgram.programId,
       })
       .instruction();
@@ -349,6 +390,65 @@ export class OathClient {
       .instruction();
   }
 
+  async buildRecordActionWithReceiptIx(params: {
+    agent: PublicKey;
+    oath: PublicKey;
+    expectedSeq: number;
+    actionType: ActionType;
+    recipient: PublicKey;
+    amount: bigint;
+    domain?: string;
+    merkleProof?: Uint8Array[];
+  }): Promise<{ ix: TransactionInstruction; receipt: PublicKey }> {
+    const [receipt] = deriveActionReceiptPda(
+      params.oath,
+      params.expectedSeq,
+      this.programId,
+    );
+    const ix = await (this.program.methods as any)
+      .recordActionWithReceipt({
+        expectedSeq: params.expectedSeq,
+        actionType: actionTypeToAnchorVariant(params.actionType),
+        recipient: params.recipient,
+        amount: new BN(params.amount.toString()),
+        domain: params.domain ?? "",
+        merkleProof: (params.merkleProof ?? []).map((p) => Array.from(p)),
+      })
+      .accounts({
+        agent: params.agent,
+        oath: params.oath,
+        receipt,
+        systemProgram: SystemProgram.programId,
+      })
+      .instruction();
+    return { ix, receipt };
+  }
+
+  async buildCascadeRevokeDelegatedIx(params: {
+    caller: PublicKey;
+    parentOath: PublicKey;
+    childOath: PublicKey;
+    subAgent: PublicKey;
+    childVault: PublicKey;
+  }): Promise<TransactionInstruction> {
+    const [delegationLink] = deriveDelegationLinkPda(
+      params.childOath,
+      this.programId,
+    );
+    return (this.program.methods as any)
+      .cascadeRevokeDelegated()
+      .accounts({
+        caller: params.caller,
+        parentOath: params.parentOath,
+        childOath: params.childOath,
+        delegationLink,
+        agent: params.subAgent,
+        childStakeVault: params.childVault,
+        systemProgram: SystemProgram.programId,
+      })
+      .instruction();
+  }
+
   async buildExtendOathIx(params: {
     user: PublicKey;
     oath: PublicKey;
@@ -382,6 +482,7 @@ export class OathClient {
     oath: PublicKey;
     agent: PublicKey;
     vault: PublicKey;
+    agentProfile?: PublicKey | null;
   }): Promise<TransactionInstruction> {
     return (this.program.methods as any)
       .revokeOath()
@@ -390,6 +491,7 @@ export class OathClient {
         oath: params.oath,
         agent: params.agent,
         stakeVault: params.vault,
+        agentProfile: params.agentProfile ?? null,
         systemProgram: SystemProgram.programId,
       })
       .instruction();
@@ -400,6 +502,7 @@ export class OathClient {
     oath: PublicKey;
     agent: PublicKey;
     vault: PublicKey;
+    agentProfile?: PublicKey | null;
   }): Promise<TransactionInstruction> {
     return (this.program.methods as any)
       .fulfillOath()
@@ -408,6 +511,7 @@ export class OathClient {
         oath: params.oath,
         agent: params.agent,
         stakeVault: params.vault,
+        agentProfile: params.agentProfile ?? null,
         systemProgram: SystemProgram.programId,
       })
       .instruction();
@@ -456,6 +560,7 @@ export class OathClient {
     violationTxSig: Uint8Array;
     oraclePrivateKey: Uint8Array;
     config?: PublicKey | null;
+    agentProfile?: PublicKey | null;
   }): Promise<Transaction> {
     const ed25519Ix = buildEd25519AttestationIx({
       oraclePrivateKey: params.oraclePrivateKey,
@@ -471,6 +576,7 @@ export class OathClient {
         stakeVault: params.vault,
         instructionsSysvar: SYSVAR_INSTRUCTIONS_PUBKEY,
         config: params.config ?? null,
+        agentProfile: params.agentProfile ?? null,
         systemProgram: SystemProgram.programId,
       })
       .instruction();

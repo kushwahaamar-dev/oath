@@ -9,6 +9,7 @@ export const VAULT_SEED = Buffer.from("vault");
 export const CONFIG_SEED = Buffer.from("config");
 export const AGENT_SEED = Buffer.from("agent");
 export const DELEGATION_SEED = Buffer.from("delegation");
+export const RECEIPT_SEED = Buffer.from("receipt");
 
 export const DOMAIN_LEAF_PREFIX = Buffer.from("oath:domain:");
 

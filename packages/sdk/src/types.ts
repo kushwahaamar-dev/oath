@@ -49,7 +49,11 @@ export type OathErrorCode =
   | "VaultNotEmpty"
   | "AgentNameTooLong"
   | "MetadataUriTooLong"
-  | "KeeperFeeTooHigh";
+  | "KeeperFeeTooHigh"
+  | "ParentOathStillActive"
+  | "InvalidDelegationLink"
+  | "InvalidReceiptSequence"
+  | "InvalidAgentProfile";
 
 export interface OathAccountView {
   oathPda: PublicKey;
@@ -109,6 +113,18 @@ export interface DelegationLinkView {
   subAgent: PublicKey;
   depth: number;
   createdAt: number;
+  bump: number;
+}
+
+export interface ActionReceiptView {
+  pda: PublicKey;
+  oath: PublicKey;
+  seq: number;
+  actionType: ActionType;
+  recipient: PublicKey;
+  amount: bigint;
+  domainHash: Uint8Array;
+  recordedAt: number;
   bump: number;
 }
 

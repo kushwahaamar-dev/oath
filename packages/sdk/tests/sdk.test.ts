@@ -9,6 +9,10 @@ import {
   OathViolationError,
   buildEd25519AttestationIx,
   buildSlashMessage,
+  createGuardedToolDispatcher,
+  createHttpOathGate,
+  createVercelAiOathTool,
+  deriveActionReceiptPda,
   deriveAgentProfilePda,
   deriveConfigPda,
   deriveDelegationLinkPda,
@@ -266,5 +270,66 @@ describe("@oath-protocol/sdk", () => {
     });
     expect(custom.spendCapUsdc).toBe(1000);
     expect(custom.allowedDomains).toContain("api.jup.ag");
+  });
+
+  it("derives deterministic ActionReceipt PDAs and enforces framework adapters", async () => {
+    const oath = makeMockOath();
+    const recipient = oath.allowedRecipients[0]!;
+    const [r1] = deriveActionReceiptPda(oath.oathPda, 1);
+    const [r2] = deriveActionReceiptPda(oath.oathPda, 2);
+    expect(r1.toBase58()).not.toBe(r2.toBase58());
+
+    const transport = {
+      fetchOath: async () => oath,
+      recordAction: vi.fn(async () => "5adapterTxSig"),
+    };
+
+    // Vercel AI SDK adapter
+    const aiTool = createVercelAiOathTool({
+      description: "Pay merchant",
+      parameters: { type: "object" },
+      transport,
+      oathPda: oath.oathPda,
+      extractIntent: (i: { recipient: PublicKey; amount: bigint }) => ({
+        actionType: "Payment",
+        recipient: i.recipient,
+        amount: i.amount,
+      }),
+      execute: async (i, tx) => ({ ok: true, tx, amount: i.amount }),
+    });
+    const aiRes = await aiTool.execute({ recipient, amount: 15_000_000n });
+    expect(aiRes.output.ok).toBe(true);
+
+    // Function-calling dispatcher
+    const dispatcher = createGuardedToolDispatcher({
+      transport,
+      oathPda: oath.oathPda,
+      tools: {
+        pay: {
+          extractIntent: (i: { recipient: PublicKey; amount: bigint }) => ({
+            actionType: "Payment",
+            recipient: i.recipient,
+            amount: i.amount,
+          }),
+          handler: async (_i, tx) => ({ settled: tx }),
+        },
+      },
+    });
+    expect(dispatcher.toolNames).toEqual(["pay"]);
+    const dRes = await dispatcher.dispatch("pay", { recipient, amount: 10_000_000n });
+    expect(dRes.signature).toBe("5adapterTxSig");
+
+    // HTTP Fetch API gate
+    const gate = createHttpOathGate({ fetchOath: async () => oath });
+    const badReq = new Request("https://api.example.com/book");
+    const badRes = await gate(badReq);
+    expect(badRes.ok).toBe(false);
+    if (!badRes.ok) expect(badRes.response.status).toBe(402);
+
+    const goodReq = new Request("https://api.example.com/book", {
+      headers: { [OATH_HEADERS.oathPda]: oath.oathPda.toBase58() },
+    });
+    const goodRes = await gate(goodReq);
+    expect(goodRes.ok).toBe(true);
   });
 });
