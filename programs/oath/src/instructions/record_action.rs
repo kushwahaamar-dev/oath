@@ -3,7 +3,7 @@ use anchor_lang::prelude::*;
 use crate::constants::{MAX_DOMAIN_LEN, MAX_DOMAIN_SET_LEN};
 use crate::errors::OathError;
 use crate::events::ActionRecorded;
-use crate::state::{ActionType, Oath, OathStatus};
+use crate::state::{ActionType, Oath};
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
 pub struct RecordActionArgs {
@@ -32,42 +32,10 @@ pub fn handler(ctx: Context<RecordAction>, args: RecordActionArgs) -> Result<()>
     let oath = &mut ctx.accounts.oath;
     let now = Clock::get()?.unix_timestamp;
 
-    // Status + expiry gates come first — they're the cheapest to fail
-    // fast and also the most common cause of expected reverts.
-    require!(oath.status == OathStatus::Active, OathError::OathNotActive);
-    require!(now < oath.expiry, OathError::OathExpired);
-    // A payment that moves nothing is not a payment. Reads and API calls
-    // are allowed to record a zero amount.
-    let moves_value = matches!(
-        args.action_type,
-        ActionType::Payment | ActionType::TokenTransfer
-    );
-    if moves_value {
-        require!(args.amount > 0, OathError::ZeroAmount);
-    }
-
-    // Scope checks.
-    require!(
-        oath.allowed_action_types.contains(&args.action_type),
-        OathError::UnauthorizedActionType
-    );
-    require!(
-        oath.allowed_recipients.contains(&args.recipient),
-        OathError::RecipientNotAllowed
-    );
-
-    // Cap checks. Per-tx cap first (cheaper to evaluate), then
-    // cumulative.
-    require!(args.amount <= oath.per_tx_cap, OathError::PerTxCapExceeded);
-    let new_spent = oath
-        .spent
-        .checked_add(args.amount)
-        .ok_or(OathError::MathOverflow)?;
-    require!(new_spent <= oath.spend_cap, OathError::SpendCapExceeded);
-
+    let new_spent = oath.validate_action_scope(now, args.action_type, args.recipient, args.amount)?;
     enforce_domain(oath, &args.domain, &args.domain_set)?;
 
-    // INVARIANT: spent <= spend_cap. Enforced by the check above.
+    // INVARIANT: spent <= spend_cap. Enforced by `validate_action_scope`.
     oath.spent = new_spent;
     oath.action_count = oath
         .action_count

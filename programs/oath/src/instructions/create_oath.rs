@@ -2,8 +2,7 @@ use anchor_lang::prelude::*;
 use anchor_lang::system_program;
 
 use crate::constants::{
-    AGENT_SEED, MAX_ALLOWED_ACTION_TYPES, MAX_ALLOWED_RECIPIENTS, MAX_PURPOSE_URI_LEN, OATH_SEED,
-    VAULT_SEED,
+    MAX_ALLOWED_ACTION_TYPES, MAX_ALLOWED_RECIPIENTS, MAX_PURPOSE_URI_LEN, OATH_SEED, VAULT_SEED,
 };
 use crate::errors::OathError;
 use crate::events::OathCreated;
@@ -133,10 +132,7 @@ pub fn handler(ctx: Context<CreateOath>, args: CreateOathArgs) -> Result<()> {
     oath.vault_bump = ctx.bumps.stake_vault;
 
     if let Some(profile) = ctx.accounts.agent_profile.as_mut() {
-        let (expected_pda, _) =
-            Pubkey::find_program_address(&[AGENT_SEED, oath.agent.as_ref()], ctx.program_id);
-        require_keys_eq!(profile.key(), expected_pda, OathError::InvalidAgentProfile);
-        require_keys_eq!(profile.agent, oath.agent, OathError::InvalidAgentProfile);
+        profile.assert_matches_agent(profile.key(), oath.agent, ctx.program_id)?;
         profile.oaths_created = profile
             .oaths_created
             .checked_add(1)

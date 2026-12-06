@@ -4,7 +4,7 @@ use anchor_lang::solana_program::sysvar::instructions::{
     load_instruction_at_checked, ID as INSTRUCTIONS_SYSVAR_ID,
 };
 
-use crate::constants::{oracle_pubkey, AGENT_SEED, CONFIG_SEED, VAULT_SEED};
+use crate::constants::{oracle_pubkey, CONFIG_SEED, VAULT_SEED};
 use crate::errors::OathError;
 use crate::events::OathSlashed;
 use crate::state::{AgentProfile, Oath, OathStatus, ProtocolConfig};
@@ -96,10 +96,7 @@ pub fn handler(ctx: Context<Slash>, args: SlashArgs) -> Result<()> {
     oath.status = OathStatus::Slashed;
 
     if let Some(profile) = ctx.accounts.agent_profile.as_mut() {
-        let (expected_pda, _) =
-            Pubkey::find_program_address(&[AGENT_SEED, oath.agent.as_ref()], ctx.program_id);
-        require_keys_eq!(profile.key(), expected_pda, OathError::InvalidAgentProfile);
-        require_keys_eq!(profile.agent, oath.agent, OathError::InvalidAgentProfile);
+        profile.assert_matches_agent(profile.key(), oath.agent, ctx.program_id)?;
         profile.oaths_slashed = profile
             .oaths_slashed
             .checked_add(1)

@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-use crate::constants::{AGENT_SEED, VAULT_SEED};
+use crate::constants::VAULT_SEED;
 use crate::errors::OathError;
 use crate::events::OathFulfilled;
 use crate::state::{AgentProfile, Oath, OathStatus};
@@ -54,10 +54,7 @@ pub fn handler(ctx: Context<FulfillOath>) -> Result<()> {
     oath.status = OathStatus::Fulfilled;
 
     if let Some(profile) = ctx.accounts.agent_profile.as_mut() {
-        let (expected_pda, _) =
-            Pubkey::find_program_address(&[AGENT_SEED, oath.agent.as_ref()], ctx.program_id);
-        require_keys_eq!(profile.key(), expected_pda, OathError::InvalidAgentProfile);
-        require_keys_eq!(profile.agent, oath.agent, OathError::InvalidAgentProfile);
+        profile.assert_matches_agent(profile.key(), oath.agent, ctx.program_id)?;
         profile.oaths_fulfilled = profile
             .oaths_fulfilled
             .checked_add(1)

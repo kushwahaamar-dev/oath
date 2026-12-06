@@ -140,47 +140,6 @@ export async function recordAction(params: {
   return sig;
 }
 
-/** Build (but don't send) an instruction set that slashes an oath with
- * an oracle-signed violation proof. The caller sends the tx.
- */
-export function buildSlashTx(params: {
-  slasher: PublicKey;
-  oath: PublicKey;
-  user: PublicKey;
-  vault: PublicKey;
-  violationSig: Uint8Array;
-  oraclePrivateKey: Uint8Array;
-}): Transaction {
-  const ed25519Ix = Ed25519Program.createInstructionWithPrivateKey({
-    privateKey: params.oraclePrivateKey,
-    message: Buffer.concat([
-      params.oath.toBuffer(),
-      Buffer.from(params.violationSig),
-    ]),
-  });
-  const program = getOathProgram();
-  const tx = new Transaction().add(ed25519Ix);
-  // Lazy: wrap the instruction build + send in async wrapper below.
-  // We expose the builder so the caller can prepend/append.
-  tx.add({
-    keys: [
-      { pubkey: params.slasher, isSigner: true, isWritable: true },
-      { pubkey: params.oath, isSigner: false, isWritable: true },
-      { pubkey: params.user, isSigner: false, isWritable: true },
-      { pubkey: params.vault, isSigner: false, isWritable: true },
-      {
-        pubkey: SYSVAR_INSTRUCTIONS_PUBKEY,
-        isSigner: false,
-        isWritable: false,
-      },
-      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
-    ],
-    programId: program.programId,
-    data: Buffer.alloc(0), // placeholder; real caller uses high-level `slash` below
-  });
-  return tx;
-}
-
 /** High-level slash helper that signs and sends via the slasher keypair. */
 export async function slashOath(params: {
   slasher: Keypair;

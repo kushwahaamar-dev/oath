@@ -81,11 +81,3 @@ export const features = {
   gemini: !!env.GEMINI_API_KEY,
   elevenLabs: !!env.ELEVENLABS_API_KEY,
 } as const;
-
-export function logFeatureStatus(): void {
-  const lines = Object.entries(features).map(
-    ([k, v]) => `  ${v ? "✓" : "○"} ${k} ${v ? "(live)" : "(mock)"}`,
-  );
-  // eslint-disable-next-line no-console
-  console.info(`[oath] feature status:\n${lines.join("\n")}`);
-}

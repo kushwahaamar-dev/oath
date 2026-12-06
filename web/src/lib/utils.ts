@@ -7,7 +7,6 @@ export function cn(...inputs: ClassValue[]): string {
 
 /** SOL ↔ lamports (we never do arithmetic in floats). */
 export const LAMPORTS_PER_SOL = 1_000_000_000n;
-export const USDC_MICRO = 1_000_000n;
 
 export function solToLamports(sol: number): bigint {
   return BigInt(Math.round(sol * 1e9));

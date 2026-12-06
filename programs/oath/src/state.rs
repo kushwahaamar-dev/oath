@@ -1,9 +1,10 @@
 use anchor_lang::prelude::*;
 
 use crate::constants::{
-    MAX_AGENT_NAME_LEN, MAX_ALLOWED_ACTION_TYPES, MAX_ALLOWED_RECIPIENTS, MAX_METADATA_URI_LEN,
-    MAX_PURPOSE_URI_LEN,
+    AGENT_SEED, MAX_AGENT_NAME_LEN, MAX_ALLOWED_ACTION_TYPES, MAX_ALLOWED_RECIPIENTS,
+    MAX_METADATA_URI_LEN, MAX_PURPOSE_URI_LEN,
 };
+use crate::errors::OathError;
 
 /// Categories of action an agent can take.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug, InitSpace)]
@@ -72,6 +73,37 @@ impl Oath {
     pub fn remaining_budget(&self) -> u64 {
         self.spend_cap.saturating_sub(self.spent)
     }
+
+    /// Validate status, expiry, action type, recipient, value positivity, and caps.
+    /// Returns the updated cumulative `spent` value on success.
+    pub fn validate_action_scope(
+        &self,
+        now: i64,
+        action_type: ActionType,
+        recipient: Pubkey,
+        amount: u64,
+    ) -> Result<u64> {
+        require!(self.status == OathStatus::Active, OathError::OathNotActive);
+        require!(now < self.expiry, OathError::OathExpired);
+        if matches!(action_type, ActionType::Payment | ActionType::TokenTransfer) {
+            require!(amount > 0, OathError::ZeroAmount);
+        }
+        require!(
+            self.allowed_action_types.contains(&action_type),
+            OathError::UnauthorizedActionType
+        );
+        require!(
+            self.allowed_recipients.contains(&recipient),
+            OathError::RecipientNotAllowed
+        );
+        require!(amount <= self.per_tx_cap, OathError::PerTxCapExceeded);
+        let new_spent = self
+            .spent
+            .checked_add(amount)
+            .ok_or(OathError::MathOverflow)?;
+        require!(new_spent <= self.spend_cap, OathError::SpendCapExceeded);
+        Ok(new_spent)
+    }
 }
 
 /// Singleton protocol configuration PDA.
@@ -111,6 +143,21 @@ pub struct AgentProfile {
     pub total_actions_recorded: u64,
     pub registered_at: i64,
     pub bump: u8,
+}
+
+impl AgentProfile {
+    pub fn assert_matches_agent(
+        &self,
+        profile_key: Pubkey,
+        agent: Pubkey,
+        program_id: &Pubkey,
+    ) -> Result<()> {
+        let (expected_pda, _) =
+            Pubkey::find_program_address(&[AGENT_SEED, agent.as_ref()], program_id);
+        require_keys_eq!(profile_key, expected_pda, OathError::InvalidAgentProfile);
+        require_keys_eq!(self.agent, agent, OathError::InvalidAgentProfile);
+        Ok(())
+    }
 }
 
 /// Cryptographic link between a parent oath and a delegated sub-oath.

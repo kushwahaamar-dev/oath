@@ -4,7 +4,7 @@ use crate::constants::{MAX_DOMAIN_LEN, MAX_MERKLE_PROOF_LEN};
 use crate::errors::OathError;
 use crate::events::DomainActionRecorded;
 use crate::merkle::{domain_leaf, verify_merkle_proof};
-use crate::state::{ActionType, Oath, OathStatus};
+use crate::state::{ActionType, Oath};
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
 pub struct RecordActionWithDomainArgs {
@@ -33,8 +33,7 @@ pub fn handler(
     let oath = &mut ctx.accounts.oath;
     let now = Clock::get()?.unix_timestamp;
 
-    require!(oath.status == OathStatus::Active, OathError::OathNotActive);
-    require!(now < oath.expiry, OathError::OathExpired);
+    let new_spent = oath.validate_action_scope(now, args.action_type, args.recipient, args.amount)?;
 
     require!(
         args.domain.len() <= MAX_DOMAIN_LEN,
@@ -45,29 +44,14 @@ pub fn handler(
         OathError::MerkleProofTooDeep
     );
 
-    require!(
-        oath.allowed_action_types.contains(&args.action_type),
-        OathError::UnauthorizedActionType
-    );
-    require!(
-        oath.allowed_recipients.contains(&args.recipient),
-        OathError::RecipientNotAllowed
-    );
-
     let leaf = domain_leaf(&args.domain);
     if oath.allowed_domains_hash != [0u8; 32] {
+        require!(!args.domain.is_empty(), OathError::InvalidDomainProof);
         require!(
             verify_merkle_proof(leaf, &args.merkle_proof, oath.allowed_domains_hash),
             OathError::InvalidDomainProof
         );
     }
-
-    require!(args.amount <= oath.per_tx_cap, OathError::PerTxCapExceeded);
-    let new_spent = oath
-        .spent
-        .checked_add(args.amount)
-        .ok_or(OathError::MathOverflow)?;
-    require!(new_spent <= oath.spend_cap, OathError::SpendCapExceeded);
 
     oath.spent = new_spent;
     oath.action_count = oath

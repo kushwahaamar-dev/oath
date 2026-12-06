@@ -29,6 +29,10 @@ export interface KeeperTickReport {
   dryRun: boolean;
 }
 
+function pubkeyHexKey(pk: PublicKey): string {
+  return pk.toBuffer().toString("hex");
+}
+
 /**
  * Pure planner that identifies every expired Active oath and every Active
  * delegated sub-oath whose parent is inactive or expired.
@@ -40,18 +44,20 @@ export function planKeeperActions(params: {
 }): KeeperPlan {
   const now = params.nowUnixSec ?? Math.floor(Date.now() / 1000);
   const byPda = new Map<string, OathAccountView>();
-  for (const oath of params.oaths) {
-    byPda.set(oath.oathPda.toBase58(), oath);
+  const expiredOaths: OathAccountView[] = [];
+  for (let i = 0; i < params.oaths.length; i++) {
+    const oath = params.oaths[i]!;
+    byPda.set(pubkeyHexKey(oath.oathPda), oath);
+    if (oath.status === "Active" && now >= oath.expiry) {
+      expiredOaths.push(oath);
+    }
   }
 
-  const expiredOaths = params.oaths.filter(
-    (o) => o.status === "Active" && now >= o.expiry,
-  );
-
   const cascadeRevocations: KeeperPlan["cascadeRevocations"] = [];
-  for (const link of params.delegations) {
-    const parent = byPda.get(link.parentOath.toBase58());
-    const child = byPda.get(link.childOath.toBase58());
+  for (let i = 0; i < params.delegations.length; i++) {
+    const link = params.delegations[i]!;
+    const parent = byPda.get(pubkeyHexKey(link.parentOath));
+    const child = byPda.get(pubkeyHexKey(link.childOath));
     if (!parent || !child) continue;
     const parentActive = parent.status === "Active" && now < parent.expiry;
     if (child.status === "Active" && !parentActive) {
@@ -72,10 +78,12 @@ export async function runKeeperTick(params: {
   configPda?: PublicKey | null;
 }): Promise<KeeperTickReport> {
   const dryRun = params.dryRun ?? !params.keeper;
-  const oaths = await params.client.fetchAllOaths();
-  const delegations = await params.client
-    .fetchAllDelegationLinks()
-    .catch(() => [] as DelegationLinkView[]);
+  const [oaths, delegations] = await Promise.all([
+    params.client.fetchAllOaths(),
+    params.client
+      .fetchAllDelegationLinks()
+      .catch(() => [] as DelegationLinkView[]),
+  ]);
 
   const plan = planKeeperActions({ oaths, delegations });
   const report: KeeperTickReport = {

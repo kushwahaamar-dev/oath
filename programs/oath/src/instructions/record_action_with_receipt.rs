@@ -4,7 +4,7 @@ use crate::constants::{MAX_DOMAIN_LEN, MAX_MERKLE_PROOF_LEN, RECEIPT_SEED};
 use crate::errors::OathError;
 use crate::events::ActionReceiptCreated;
 use crate::merkle::{domain_leaf, verify_merkle_proof};
-use crate::state::{ActionReceipt, ActionType, Oath, OathStatus};
+use crate::state::{ActionReceipt, ActionType, Oath};
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
 pub struct RecordActionWithReceiptArgs {
@@ -51,22 +51,13 @@ pub fn handler(
     let oath = &mut ctx.accounts.oath;
     let now = Clock::get()?.unix_timestamp;
 
-    require!(oath.status == OathStatus::Active, OathError::OathNotActive);
-    require!(now < oath.expiry, OathError::OathExpired);
+    let new_spent = oath.validate_action_scope(now, args.action_type, args.recipient, args.amount)?;
 
     let next_seq = oath
         .action_count
         .checked_add(1)
         .ok_or(OathError::MathOverflow)?;
     require!(args.expected_seq == next_seq, OathError::InvalidReceiptSequence);
-
-    let moves_value = matches!(
-        args.action_type,
-        ActionType::Payment | ActionType::TokenTransfer
-    );
-    if moves_value {
-        require!(args.amount > 0, OathError::ZeroAmount);
-    }
 
     require!(
         args.domain.len() <= MAX_DOMAIN_LEN,
@@ -75,15 +66,6 @@ pub fn handler(
     require!(
         args.merkle_proof.len() <= MAX_MERKLE_PROOF_LEN,
         OathError::MerkleProofTooDeep
-    );
-
-    require!(
-        oath.allowed_action_types.contains(&args.action_type),
-        OathError::UnauthorizedActionType
-    );
-    require!(
-        oath.allowed_recipients.contains(&args.recipient),
-        OathError::RecipientNotAllowed
     );
 
     let leaf = if args.domain.is_empty() {
@@ -98,13 +80,6 @@ pub fn handler(
             OathError::InvalidDomainProof
         );
     }
-
-    require!(args.amount <= oath.per_tx_cap, OathError::PerTxCapExceeded);
-    let new_spent = oath
-        .spent
-        .checked_add(args.amount)
-        .ok_or(OathError::MathOverflow)?;
-    require!(new_spent <= oath.spend_cap, OathError::SpendCapExceeded);
 
     oath.spent = new_spent;
     oath.action_count = next_seq;

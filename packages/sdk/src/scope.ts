@@ -35,6 +35,14 @@ export function verifyActionScope(
     };
   }
 
+  if (intent.amount < 0n) {
+    return {
+      allowed: false,
+      code: "ZeroAmount",
+      reason: `Action amount must be non-negative, got ${intent.amount}.`,
+    };
+  }
+
   const movesValue =
     intent.actionType === "Payment" || intent.actionType === "TokenTransfer";
   if (movesValue && intent.amount <= 0n) {
@@ -93,12 +101,12 @@ export function verifyActionScope(
     };
   }
 
-  if (!isZeroHash(oath.allowedDomainsHash) && intent.domain !== undefined) {
-    if (!intent.merkleProof) {
+  if (!isZeroHash(oath.allowedDomainsHash)) {
+    if (!intent.domain || intent.domain.trim().length === 0 || !intent.merkleProof) {
       return {
         allowed: false,
         code: "InvalidDomainProof",
-        reason: "Domain proof required when oath commits allowedDomainsHash.",
+        reason: "Domain and Merkle proof required when oath commits allowedDomainsHash.",
       };
     }
     const valid = DomainMerkleTree.verify(

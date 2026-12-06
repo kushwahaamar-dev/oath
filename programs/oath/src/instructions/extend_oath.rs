@@ -29,6 +29,7 @@ pub fn handler(ctx: Context<ExtendOath>, args: ExtendOathArgs) -> Result<()> {
     require!(oath.status == OathStatus::Active, OathError::OathNotActive);
 
     let now = Clock::get()?.unix_timestamp;
+    require!(now < oath.expiry, OathError::OathExpired);
     let mut changed = false;
 
     if let Some(new_expiry) = args.new_expiry {

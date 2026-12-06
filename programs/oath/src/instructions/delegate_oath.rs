@@ -7,7 +7,7 @@ use crate::constants::{
 };
 use crate::errors::OathError;
 use crate::events::{OathCreated, OathDelegated};
-use crate::instructions::create_oath::CreateOathArgs;
+use crate::instructions::create_oath::{has_duplicates, CreateOathArgs};
 use crate::state::{DelegationLink, Oath, OathStatus};
 
 #[derive(Accounts)]
@@ -109,9 +109,23 @@ pub fn handler(ctx: Context<DelegateOath>, args: CreateOathArgs) -> Result<()> {
         args.allowed_recipients.len() <= MAX_ALLOWED_RECIPIENTS,
         OathError::TooManyRecipients
     );
+    require!(
+        !has_duplicates(&args.allowed_action_types),
+        OathError::DuplicateAllowlistEntry
+    );
+    require!(
+        !has_duplicates(&args.allowed_recipients),
+        OathError::DuplicateAllowlistEntry
+    );
     require!(args.expiry > now, OathError::ExpiryInPast);
 
     // Cryptographic strict-subset narrowing checks against parent oath.
+    if parent.allowed_domains_hash != [0u8; 32] {
+        require!(
+            args.allowed_domains_hash != [0u8; 32],
+            OathError::DelegationScopeExceeded
+        );
+    }
     require!(
         args.spend_cap <= parent.remaining_budget(),
         OathError::DelegationScopeExceeded

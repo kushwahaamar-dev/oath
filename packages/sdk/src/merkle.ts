@@ -1,22 +1,25 @@
-import { createHash } from "node:crypto";
+import { createHash, hash as cryptoHash } from "node:crypto";
 
 import { DOMAIN_LEAF_PREFIX } from "./constants.js";
 
-function sha256(...chunks: Uint8Array[]): Uint8Array {
-  const hash = createHash("sha256");
-  for (const chunk of chunks) {
-    hash.update(chunk);
+const useOneShotHash = typeof cryptoHash === "function";
+
+function sha256Buffer(buf: Uint8Array): Buffer {
+  if (useOneShotHash) {
+    return cryptoHash("sha256", buf, "buffer");
   }
-  return new Uint8Array(hash.digest());
+  return createHash("sha256").update(buf).digest();
 }
 
-function compareBytes(a: Uint8Array, b: Uint8Array): number {
-  const len = Math.min(a.length, b.length);
-  for (let i = 0; i < len; i++) {
-    const diff = a[i]! - b[i]!;
-    if (diff !== 0) return diff;
-  }
-  return a.length - b.length;
+const PAIR_SCRATCH = Buffer.allocUnsafe(64);
+const LEAF_PREFIX_LEN = DOMAIN_LEAF_PREFIX.length;
+
+function hashNormalizedDomain(normalized: string): Buffer {
+  const byteLen = Buffer.byteLength(normalized, "utf8");
+  const buf = Buffer.allocUnsafe(LEAF_PREFIX_LEN + byteLen);
+  buf.set(DOMAIN_LEAF_PREFIX, 0);
+  buf.write(normalized, LEAF_PREFIX_LEN, byteLen, "utf8");
+  return sha256Buffer(buf);
 }
 
 export function normalizeDomain(domain: string): string {
@@ -24,14 +27,18 @@ export function normalizeDomain(domain: string): string {
 }
 
 export function domainLeaf(domain: string): Uint8Array {
-  return sha256(
-    DOMAIN_LEAF_PREFIX,
-    Buffer.from(normalizeDomain(domain), "utf8"),
-  );
+  return hashNormalizedDomain(normalizeDomain(domain));
 }
 
-function hashSortedPair(a: Uint8Array, b: Uint8Array): Uint8Array {
-  return compareBytes(a, b) <= 0 ? sha256(a, b) : sha256(b, a);
+function hashSortedPair(a: Uint8Array, b: Uint8Array): Buffer {
+  if (Buffer.compare(a, b) <= 0) {
+    PAIR_SCRATCH.set(a, 0);
+    PAIR_SCRATCH.set(b, 32);
+  } else {
+    PAIR_SCRATCH.set(b, 0);
+    PAIR_SCRATCH.set(a, 32);
+  }
+  return sha256Buffer(PAIR_SCRATCH);
 }
 
 /**
@@ -40,29 +47,43 @@ function hashSortedPair(a: Uint8Array, b: Uint8Array): Uint8Array {
  */
 export class DomainMerkleTree {
   readonly domains: string[];
+  private readonly domainIndex: Map<string, number>;
   private readonly layers: Uint8Array[][];
 
   constructor(domains: string[]) {
-    const normalized = Array.from(
-      new Set(domains.map(normalizeDomain).filter((d) => d.length > 0)),
-    ).sort();
+    const seen = new Set<string>();
+    for (let i = 0; i < domains.length; i++) {
+      const n = normalizeDomain(domains[i]!);
+      if (n.length > 0) seen.add(n);
+    }
+    const normalized = Array.from(seen).sort();
 
     if (normalized.length === 0) {
       throw new Error("DomainMerkleTree requires at least one non-empty domain");
     }
 
     this.domains = normalized;
-    const leaves = normalized.map((d) => domainLeaf(d));
+    const domainIndex = new Map<string, number>();
+    const leaves = new Array<Uint8Array>(normalized.length);
+    for (let i = 0; i < normalized.length; i++) {
+      const d = normalized[i]!;
+      domainIndex.set(d, i);
+      leaves[i] = hashNormalizedDomain(d);
+    }
+    this.domainIndex = domainIndex;
+
     const layers: Uint8Array[][] = [leaves];
 
     while (layers[layers.length - 1]!.length > 1) {
       const prev = layers[layers.length - 1]!;
-      const next: Uint8Array[] = [];
+      const nextLen = (prev.length + 1) >> 1;
+      const next = new Array<Uint8Array>(nextLen);
+      let out = 0;
       for (let i = 0; i < prev.length; i += 2) {
         if (i + 1 < prev.length) {
-          next.push(hashSortedPair(prev[i]!, prev[i + 1]!));
+          next[out++] = hashSortedPair(prev[i]!, prev[i + 1]!);
         } else {
-          next.push(prev[i]!);
+          next[out++] = prev[i]!;
         }
       }
       layers.push(next);
@@ -76,24 +97,24 @@ export class DomainMerkleTree {
   }
 
   rootHex(): string {
-    return Buffer.from(this.root()).toString("hex");
+    return Buffer.from(this.layers[this.layers.length - 1]![0]!).toString("hex");
   }
 
   getProof(domain: string): Uint8Array[] {
     const target = normalizeDomain(domain);
-    let idx = this.domains.indexOf(target);
-    if (idx === -1) {
+    let idx = this.domainIndex.get(target);
+    if (idx === undefined) {
       throw new Error(`Domain not in tree: ${domain}`);
     }
 
     const proof: Uint8Array[] = [];
     for (let level = 0; level < this.layers.length - 1; level++) {
       const layer = this.layers[level]!;
-      const siblingIdx = idx % 2 === 0 ? idx + 1 : idx - 1;
+      const siblingIdx = idx ^ 1;
       if (siblingIdx < layer.length) {
         proof.push(new Uint8Array(layer[siblingIdx]!));
       }
-      idx = Math.floor(idx / 2);
+      idx >>= 1;
     }
     return proof;
   }
@@ -104,11 +125,12 @@ export class DomainMerkleTree {
     expectedRoot: Uint8Array,
   ): boolean {
     if (expectedRoot.length !== 32) return false;
-    let computed = domainLeaf(domain);
-    for (const sibling of proof) {
+    let computed: Uint8Array = hashNormalizedDomain(normalizeDomain(domain));
+    for (let i = 0; i < proof.length; i++) {
+      const sibling = proof[i]!;
       if (sibling.length !== 32) return false;
       computed = hashSortedPair(computed, sibling);
     }
-    return compareBytes(computed, expectedRoot) === 0;
+    return Buffer.compare(computed, expectedRoot) === 0;
   }
 }
