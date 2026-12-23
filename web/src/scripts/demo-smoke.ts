@@ -7,13 +7,15 @@
  *
  * Prerequisites:
  *   - Solana devnet reachable (NEXT_PUBLIC_SOLANA_RPC_URL)
- *   - /Users/amar/Codes/ak/hook/keys/user.json funded
- *   - /Users/amar/Codes/ak/hook/keys/agent.json funded
+ *   - keys/user.json funded
+ *   - keys/agent.json funded
  *   - oath program deployed at NEXT_PUBLIC_OATH_PROGRAM_ID
  *
  * Run from /web:
  *   npx tsx src/scripts/demo-smoke.ts
  */
+import { fileURLToPath } from "node:url";
+
 import {
   Keypair,
   LAMPORTS_PER_SOL,
@@ -291,7 +293,9 @@ async function main(): Promise<void> {
   console.log(`${CYAN}Oath demo smoke test${RESET} @ ${env.NEXT_PUBLIC_SOLANA_CLUSTER}`);
   console.log(`${DIM}program ${env.NEXT_PUBLIC_OATH_PROGRAM_ID}${RESET}`);
 
-  const userKp = loadKeypair("/Users/amar/Codes/ak/hook/keys/user.json");
+  const userKp = loadKeypair(
+    fileURLToPath(new URL("../../../keys/user.json", import.meta.url)),
+  );
   const agentKp = loadKeypair(env.AGENT_KEYPAIR_PATH);
   info(`user  ${userKp.publicKey.toBase58()}`);
   info(`agent ${agentKp.publicKey.toBase58()}`);
