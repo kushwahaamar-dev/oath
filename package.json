@@ -9,6 +9,7 @@
     "build": "tsc -b",
     "typecheck": "tsc -b && tsc -p tests",
     "test": "vitest run",
+    "eval:agentdojo": "./evals/agentdojo/run.sh",
     "program:build": "./scripts/build-program.sh",
     "format": "prettier --write \"{packages/*/{src,tests},tests,web/src}/**/*.{ts,tsx}\"",
     "format:check": "prettier --check \"{packages/*/{src,tests},tests,web/src}/**/*.{ts,tsx}\""
