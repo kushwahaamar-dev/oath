@@ -6,7 +6,6 @@ import {
   deriveVaultPda,
   DomainMerkleTree,
   errorCodeIn,
-  MIN_STAKE_LAMPORTS,
   type OathAccountView,
   type OathStatus,
   type OathTerms,
@@ -230,6 +229,7 @@ async function play(seed: number, steps: number, ruler: World, rents: Rents) {
     await w.connection.getMinimumBalanceForRentExemption(ACCOUNT_SIZE),
   );
 
+  const emptyRent = w.svm.minimumBalanceForRentExemption(0n);
   const oaths: Oath[] = [];
   const purses = new Map<string, Purse>();
   const receipts = new Map<string, { oath: Oath; aim: Aim; at: number }>();
@@ -261,11 +261,10 @@ async function play(seed: number, steps: number, ruler: World, rents: Rents) {
       totals.set(key(k), (totals.get(key(k)) ?? 0n) + n);
     return [...totals].every(([k, n]) => {
       const left = (lamports.get(k) ?? 0n) - n;
-      return left === 0n || left >= MIN_STAKE_LAMPORTS;
+      return left === 0n || left >= emptyRent;
     });
   };
-  const canTake = (k: PublicKey, n: bigint) =>
-    balance(k) + n >= MIN_STAKE_LAMPORTS;
+  const canTake = (k: PublicKey, n: bigint) => balance(k) + n >= emptyRent;
 
   /** The bank pays every fee, so a wallet's balance changes only by what the model knows. */
   const go = (ixs: TransactionInstruction[], ...signers: Signer[]) => {
@@ -299,7 +298,9 @@ async function play(seed: number, steps: number, ruler: World, rents: Rents) {
     if (worked && denied.length)
       throw mismatch(`chain allowed it, model refuses: ${denied.join(", ")}`);
     if (!worked && !denied.length)
-      throw mismatch(`chain refused it (${why}), model allows`);
+      throw mismatch(
+        `chain refused it (${why}), model allows\n  ${failure?.message.split("\n").slice(0, 2).join(" ")}`,
+      );
     if (!worked && !denied.includes(why))
       throw mismatch(
         `chain refused with ${why}, model expected ${denied.join(" or ")}`,
@@ -628,12 +629,14 @@ async function play(seed: number, steps: number, ruler: World, rents: Rents) {
       const addr = w.oathAddress(user.publicKey, agent.publicKey, id);
       const cap = dollarsOf() * BigInt(2 + pick(4));
       const stake = poor
-        ? MIN_STAKE_LAMPORTS + BigInt(pick(100_000))
+        ? emptyRent + BigInt(pick(40_000))
         : prefund
           ? BigInt(pick(2000))
           : chance(40)
             ? 0n
-            : BigInt(1_000_000 + pick(5_000_000));
+            : chance(12)
+              ? emptyRent - 5n + BigInt(pick(11))
+              : BigInt(1_000_000 + pick(5_000_000));
       const crowd = Array.from(
         { length: 17 },
         () => Keypair.generate().publicKey,
@@ -661,20 +664,17 @@ async function play(seed: number, steps: number, ruler: World, rents: Rents) {
           SystemProgram.transfer({
             fromPubkey: w.bank.publicKey,
             toPubkey: to,
-            lamports: MIN_STAKE_LAMPORTS,
+            lamports: emptyRent,
           }),
         ]);
-        vaults.set(key(addr), MIN_STAKE_LAMPORTS);
+        vaults.set(key(addr), emptyRent);
       }
       const denied = [
         ...termsDenied(t, id, recipients === twice),
         ...broken(
           [user === agent, "AgentIsUser"],
           [taken(addr), "Runtime"],
-          [
-            (vaults.get(key(addr)) ?? 0n) + stake < MIN_STAKE_LAMPORTS,
-            "Runtime",
-          ],
+          [(vaults.get(key(addr)) ?? 0n) + stake < emptyRent, "Runtime"],
           [
             !afford([user.publicKey, rents.oath], [agent.publicKey, stake]),
             "Runtime",
@@ -707,7 +707,7 @@ async function play(seed: number, steps: number, ruler: World, rents: Rents) {
       if (!roots.length) return;
       const o = only ?? some(roots);
       const owner = o.user.publicKey;
-      const amount = chance(15) ? usdc(5000) : BigInt(pick(13)) * 1_000_000n;
+      const amount = chance(3) ? usdc(5000) : BigInt(pick(13)) * 1_000_000n;
       const approve = chance(4) ? BigInt(pick(31)) * 1_000_000n : amount;
       const address = key(derivePurse(owner, o.addr));
       const known = purses.get(address);
@@ -882,8 +882,10 @@ async function play(seed: number, steps: number, ruler: World, rents: Rents) {
       const free = unspent(parent);
       const cap = chance(6) ? free + 1n : 1n + BigInt(pick(Number(free) || 1));
       const stake = poor
-        ? MIN_STAKE_LAMPORTS + BigInt(pick(100_000))
-        : BigInt(1_000_000 + pick(5_000_000));
+        ? emptyRent + BigInt(pick(40_000))
+        : chance(12)
+          ? emptyRent - 5n + BigInt(pick(11))
+          : BigInt(1_000_000 + pick(5_000_000));
       const expiry = chance(8)
         ? parent.expiry + 1
         : chance(20)
@@ -944,6 +946,7 @@ async function play(seed: number, steps: number, ruler: World, rents: Rents) {
           [parent.depth >= MAX_DEPTH, "DelegationDepthExceeded"],
           [!inside, "DelegationScopeExceeded"],
           [taken(addr), "Runtime"],
+          [stake < emptyRent, "Runtime"],
           [
             !afford([delegator.publicKey, rents.oath], [sub.publicKey, stake]),
             "Runtime",
@@ -1011,7 +1014,7 @@ async function play(seed: number, steps: number, ruler: World, rents: Rents) {
       const o = forced ?? randomOath(active);
       how ??= some(["revoke", "fulfill", "expire"]);
       if (!forced && o.status !== "Active" && !chance(3)) return;
-      const by = how === "expire" || chance(10) ? stranger(o.user) : o.user;
+      const by = how === "expire" || chance(5) ? stranger(o.user) : o.user;
       const denied = broken(
         [o.closed, "Account"],
         [how !== "expire" && by !== o.user, "UnauthorizedSigner"],
@@ -1217,9 +1220,7 @@ async function play(seed: number, steps: number, ruler: World, rents: Rents) {
 
     async donate() {
       const o = some(
-        existing().filter(
-          (x) => vaults.get(key(x.addr))! >= MIN_STAKE_LAMPORTS,
-        ),
+        existing().filter((x) => vaults.get(key(x.addr))! >= emptyRent),
       );
       if (!o) return;
       const given = BigInt(1 + pick(5000));
