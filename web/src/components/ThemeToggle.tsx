@@ -1,34 +1,42 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 import styles from "./ThemeToggle.module.css";
 
 const KEY = "oath-theme";
+const CHANGED = "oath-theme-change";
+const DARK = "(prefers-color-scheme: dark)";
+
+function subscribe(onChange: () => void) {
+  const media = window.matchMedia(DARK);
+  media.addEventListener("change", onChange);
+  window.addEventListener(CHANGED, onChange);
+  return () => {
+    media.removeEventListener("change", onChange);
+    window.removeEventListener(CHANGED, onChange);
+  };
+}
+
+/** True when the page is showing its dark (UV) print: the saved choice, else the system's. */
+function isUv() {
+  const chosen = document.documentElement.dataset.theme;
+  return chosen ? chosen === "dark" : window.matchMedia(DARK).matches;
+}
 
 /** The UV switch. With no choice made, the page follows the system setting. */
 export function ThemeToggle() {
-  const [uv, setUv] = useState(false);
-
-  useEffect(() => {
-    const stored = document.documentElement.dataset.theme;
-    setUv(
-      stored
-        ? stored === "dark"
-        : window.matchMedia("(prefers-color-scheme: dark)").matches,
-    );
-  }, []);
+  const uv = useSyncExternalStore(subscribe, isUv, () => false);
 
   function flip() {
-    const next = !uv;
-    setUv(next);
-    const theme = next ? "dark" : "light";
+    const theme = uv ? "light" : "dark";
     document.documentElement.dataset.theme = theme;
     try {
       localStorage.setItem(KEY, theme);
     } catch {
       // Private mode: the choice lasts until the page closes.
     }
+    window.dispatchEvent(new Event(CHANGED));
   }
 
   return (

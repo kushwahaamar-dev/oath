@@ -56,11 +56,15 @@ export default async function Docs() {
           <h2 id="h-try-it">Try it in a minute</h2>
           <p>
             The fastest way to see the limits work is the home page: it
-            publishes an agent&apos;s key and invites you to steal the money.
-            To put the same limits on your own agent, with practice money on
-            your own machine, run this once:
+            publishes an agent&apos;s key and invites you to steal the money. To
+            put the same limits on your own agent, with practice money on your
+            own machine, run this once:
           </p>
-          <CodeBlock code={MCP_COMMAND} label="Command that adds Oath to Claude Code" language="shell" />
+          <CodeBlock
+            code={MCP_COMMAND}
+            label="Command that adds Oath to Claude Code"
+            language="shell"
+          />
           <p>
             In practice mode the agent plays with practice money on your
             machine, under the same kind of limits.
@@ -71,7 +75,11 @@ export default async function Docs() {
                 To attack the live oath from your own machine, this script has
                 the key, the purse and the program address already filled in:
               </p>
-              <CodeBlock code={stealScript(challenge, site)} label="Script that tries to pay from the purse" language="typescript" />
+              <CodeBlock
+                code={stealScript(challenge, site)}
+                label="Script that tries to pay from the purse"
+                language="typescript"
+              />
             </>
           ) : null}
         </section>
@@ -80,9 +88,9 @@ export default async function Docs() {
           <h2 id="h-devnet">Use it on devnet</h2>
           <p>
             The program&apos;s address is <code>{programId}</code>. This site
-            reads {new URL(RPC_URL).host}. You need devnet SOL for the owner
-            (to create accounts) and a token to hold in the purse. Oath works
-            with any SPL token, and the challenge uses test dollars with six
+            reads {new URL(RPC_URL).host}. You need devnet SOL for the owner (to
+            create accounts) and a token to hold in the purse. Oath works with
+            any SPL token, and the challenge uses test dollars with six
             decimals, like USDC.
           </p>
           <p>
@@ -98,39 +106,59 @@ export default async function Docs() {
           <p>
             The TypeScript SDK is the package <code>@oath-protocol/sdk</code>
             in <code>packages/sdk</code> of the repository. It builds every
-            instruction of the program and works out every address for you.
-            The snippets below are files in this site&apos;s repository, and its
+            instruction of the program and works out every address for you. The
+            snippets below are files in this site&apos;s repository, and its
             tests run them against the real program.
           </p>
           <h3>The owner opens an oath and funds the purse</h3>
-          <CodeBlock code={snippet("open-oath.ts")} label="Open an oath" language="typescript" />
+          <CodeBlock
+            code={snippet("open-oath.ts")}
+            label="Open an oath"
+            language="typescript"
+          />
           <h3>The agent pays</h3>
-          <CodeBlock code={snippet("agent-pay.ts")} label="Pay from the purse" language="typescript" />
+          <CodeBlock
+            code={snippet("agent-pay.ts")}
+            label="Pay from the purse"
+            language="typescript"
+          />
           <p>
-            The program checks the oath, then moves the money as the purse&apos;s
-            delegate. A refused payment does not change anything except the
-            fee.
+            The program checks the oath, then moves the money as the
+            purse&apos;s delegate. A refused payment does not change anything
+            except the fee.
           </p>
           <h3>The agent pays for web pages</h3>
-          <CodeBlock code={snippet("agent-fetch.ts")} label="A fetch that pays" language="typescript" />
+          <CodeBlock
+            code={snippet("agent-fetch.ts")}
+            label="A fetch that pays"
+            language="typescript"
+          />
           <h3>The owner ends it and takes the money back</h3>
-          <CodeBlock code={snippet("end-oath.ts")} label="End an oath" language="typescript" />
+          <CodeBlock
+            code={snippet("end-oath.ts")}
+            label="End an oath"
+            language="typescript"
+          />
         </section>
 
         <section id="shops" aria-labelledby="h-shops">
           <h2 id="h-shops">For shops</h2>
           <p>
-            An Oath payment is a standard x402 &quot;exact&quot; payment on Solana,
-            made through a program so that the agent&apos;s wallet can be empty.
-            If your shop uses the official x402 library, add one argument to
-            the scheme it checks payments with:
+            An Oath payment is a standard x402 &quot;exact&quot; payment on
+            Solana, made through a program so that the agent&apos;s wallet can
+            be empty. If your shop uses the official x402 library, add one
+            argument to the scheme it checks payments with:
           </p>
-          <CodeBlock code={snippet("shop.ts")} label="Accept Oath payments in an x402 shop" language="typescript" />
+          <CodeBlock
+            code={snippet("shop.ts")}
+            label="Accept Oath payments in an x402 shop"
+            language="typescript"
+          />
           <p>
-            Your shop is paid when and only when it serves. Try it on this
-            site: <code>GET /api/shop/space-weather</code> costs $0.50 and
-            returns live numbers from NOAA. Without a payment it answers 402
-            and says what it wants.
+            Your shop is paid when and only when it serves. Try it on this site:{" "}
+            <code>GET /api/shop/space-weather</code> costs $0.50 and returns
+            live numbers from NOAA. Without a payment it answers 402 and says
+            what it wants.
           </p>
         </section>
 

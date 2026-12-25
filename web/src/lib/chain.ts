@@ -16,7 +16,11 @@ export const client = new OathClient({ connection });
 
 /** Keep the last answer for a few seconds so a busy page is one chain read, not many. */
 const cache = new Map<string, { at: number; value: Promise<unknown> }>();
-export function remember<T>(key: string, ms: number, load: () => Promise<T>): Promise<T> {
+export function remember<T>(
+  key: string,
+  ms: number,
+  load: () => Promise<T>,
+): Promise<T> {
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < ms) return hit.value as Promise<T>;
   const value = load();
@@ -40,7 +44,10 @@ export interface Note {
   readAt: number;
 }
 
-export const effectiveStatus = (oath: OathAccountView, now: number): EffectiveStatus =>
+export const effectiveStatus = (
+  oath: OathAccountView,
+  now: number,
+): EffectiveStatus =>
   oath.status === "Active" && now >= oath.expiry ? "Expired" : oath.status;
 
 export function readNote(address: string): Promise<Note | null> {
@@ -54,10 +61,15 @@ export function readNote(address: string): Promise<Note | null> {
     ]);
     const root = chain.at(-1)?.parentOath ?? pda;
     const rootOath = root.equals(pda) ? oath : await client.fetchOath(root);
-    const purse = rootOath ? await client.fetchPurse(rootOath.user, root) : null;
+    const purse = rootOath
+      ? await client.fetchPurse(rootOath.user, root)
+      : null;
     const kids = links.filter((l) => l.parentOath.equals(pda));
     const children = await Promise.all(
-      kids.map(async (link) => ({ link, oath: await client.fetchOath(link.childOath) })),
+      kids.map(async (link) => ({
+        link,
+        oath: await client.fetchOath(link.childOath),
+      })),
     );
     const readAt = Math.floor(Date.now() / 1000);
     return {
@@ -75,11 +87,21 @@ async function attemptsFor(
   address: PublicKey,
   limit: number,
   names: Record<string, string>,
-): Promise<{ attempts: Attempt[]; counted: number; refused: number }> {
-  const signatures = await connection.getSignaturesForAddress(address, { limit: 1000 });
+): Promise<{
+  attempts: Attempt[];
+  counted: number;
+  refused: number;
+  readAt: number;
+}> {
+  const signatures = await connection.getSignaturesForAddress(address, {
+    limit: 1000,
+  });
   const newest = signatures.slice(0, limit);
   const txs = await Promise.all(
-    chunks(newest.map((s) => s.signature), 10).map((batch) =>
+    chunks(
+      newest.map((s) => s.signature),
+      10,
+    ).map((batch) =>
       connection.getTransactions(batch, {
         maxSupportedTransactionVersion: 0,
         commitment: "confirmed",
@@ -93,10 +115,11 @@ async function attemptsFor(
       .map((tx) => readAttempt(tx, names)),
     counted: signatures.length,
     refused: signatures.filter((s) => s.err !== null).length,
+    readAt: Math.floor(Date.now() / 1000),
   };
 }
 
-const chunks = <T,>(items: T[], size: number) =>
+const chunks = <T>(items: T[], size: number) =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, i) =>
     items.slice(i * size, (i + 1) * size),
   );
@@ -106,7 +129,11 @@ export function readTally() {
     if (!challenge) return null;
     const mint = new PublicKey(challenge.mint);
     const ata = (owner: string) =>
-      getAssociatedTokenAddressSync(mint, new PublicKey(owner), true).toBase58();
+      getAssociatedTokenAddressSync(
+        mint,
+        new PublicKey(owner),
+        true,
+      ).toBase58();
     return attemptsFor(new PublicKey(challenge.agent), 25, {
       [ata(challenge.shop)]: "the shop",
       [challenge.shop]: "the shop",
@@ -118,10 +145,17 @@ export function readTally() {
 
 export function readPayments(oath: string) {
   return remember(`payments:${oath}`, 5000, async () => {
-    const { attempts, counted } = await attemptsFor(new PublicKey(oath), 25, {});
+    const { attempts, counted, readAt } = await attemptsFor(
+      new PublicKey(oath),
+      25,
+      {},
+    );
     return {
-      payments: attempts.filter((a) => a.kind === "pay" && a.outcome === "went through"),
+      payments: attempts.filter(
+        (a) => a.kind === "pay" && a.outcome === "went through",
+      ),
       counted,
+      readAt,
     };
   });
 }

@@ -9,7 +9,10 @@ export const VIEW_BOX = `${-EXTENT} ${-EXTENT} ${2 * EXTENT} ${2 * EXTENT}`;
  * the inks are gradients behind it, so one colour runs across the whole
  * rosette the way iris printing does. Everything in it is numbers we computed.
  */
-export function rosetteMarkup(address: string, detail: "full" | "icon" = "full"): string {
+export function rosetteMarkup(
+  address: string,
+  detail: "full" | "icon" = "full",
+): string {
   const r = drawRosette(address, detail);
   const id = `r${address.slice(0, 6)}${detail}`;
   const a = (r.inkAngle * Math.PI) / 180;
@@ -24,7 +27,9 @@ export function rosetteMarkup(address: string, detail: "full" | "icon" = "full")
         `<linearGradient id="${id}g${ink}" gradientUnits="userSpaceOnUse" ${line}><stop offset="0" style="stop-color:var(--ink-${ink ? "b" : "a"})"/><stop offset="1" style="stop-color:var(--ink-${ink ? "a" : "b"})"/></linearGradient>`,
     )
     .join("");
-  const curves = r.families.map((f, i) => `<path id="${id}f${i}" d="${f.d}"/>`).join("");
+  const curves = r.families
+    .map((f, i) => `<path id="${id}f${i}" d="${f.d}"/>`)
+    .join("");
   const masks = [0, 1]
     .map((ink) => {
       const uses = r.families
@@ -37,7 +42,12 @@ export function rosetteMarkup(address: string, detail: "full" | "icon" = "full")
             : [],
         )
         .join("");
-      const rings = ink === 0 ? r.rings.map((g) => `<path d="${g.d}" stroke-width="${g.width}"/>`).join("") : "";
+      const rings =
+        ink === 0
+          ? r.rings
+              .map((g) => `<path d="${g.d}" stroke-width="${g.width}"/>`)
+              .join("")
+          : "";
       return `<mask id="${id}m${ink}" maskUnits="userSpaceOnUse" ${box}><g fill="none" stroke="#fff" stroke-linejoin="round">${uses}${rings}</g></mask>`;
     })
     .join("");
@@ -45,7 +55,10 @@ export function rosetteMarkup(address: string, detail: "full" | "icon" = "full")
     ? ""
     : `<path id="${id}ring" d="M${-r.ringRadius} 0a${r.ringRadius} ${r.ringRadius} 0 1 1 ${2 * r.ringRadius} 0a${r.ringRadius} ${r.ringRadius} 0 1 1 ${-2 * r.ringRadius} 0"/>`;
   const fills = [0, 1]
-    .map((ink) => `<rect ${box} fill="url(#${id}g${ink})" mask="url(#${id}m${ink})"/>`)
+    .map(
+      (ink) =>
+        `<rect ${box} fill="url(#${id}g${ink})" mask="url(#${id}m${ink})"/>`,
+    )
     .join("");
   const text = icon
     ? ""

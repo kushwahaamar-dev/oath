@@ -24,10 +24,15 @@ const martian = Martian_Mono({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Oath: try to steal an AI agent's money", template: "%s | Oath" },
+  title: {
+    default: "Oath: try to steal an AI agent's money",
+    template: "%s | Oath",
+  },
   description:
     "An AI agent's private key, published. Try to take the money it can spend. A Solana program checks every payment against limits only the owner can change.",
-  icons: challenge ? { icon: `/oath/${challenge.oath}/rosette.svg?icon` } : undefined,
+  icons: challenge
+    ? { icon: `/oath/${challenge.oath}/rosette.svg?icon` }
+    : undefined,
 };
 
 export const viewport: Viewport = {
@@ -41,9 +46,17 @@ export const viewport: Viewport = {
 const MICROPRINT =
   "The agent's key can only ask. The program pays what the owner allowed. ";
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
-    <html lang="en" className={`${archivo.variable} ${martian.variable}`} suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${archivo.variable} ${martian.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>

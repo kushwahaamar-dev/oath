@@ -73,10 +73,38 @@ export function drawRosette(
   const lobes = pick.int(5, 9);
   const vary = (base: number) => base * (0.8 + pick.unit() * 0.45);
   const bands = [
-    { radius: 760, amp: vary(0.13), k: lobes * pick.int(2, 3), count: 110, scale: [1, 0.9], ink: 0 },
-    { radius: 540, amp: vary(0.2), k: lobes + pick.int(0, 1), count: 130, scale: [1, 0.8], ink: 1 },
-    { radius: 330, amp: vary(0.26), k: lobes + pick.int(2, 5), count: 96, scale: [1, 0.78], ink: 0 },
-    { radius: 150, amp: vary(0.34), k: lobes * 2 + pick.int(0, 3), count: 60, scale: [1, 0.85], ink: 1 },
+    {
+      radius: 760,
+      amp: vary(0.13),
+      k: lobes * pick.int(2, 3),
+      count: 110,
+      scale: [1, 0.9],
+      ink: 0,
+    },
+    {
+      radius: 540,
+      amp: vary(0.2),
+      k: lobes + pick.int(0, 1),
+      count: 130,
+      scale: [1, 0.8],
+      ink: 1,
+    },
+    {
+      radius: 330,
+      amp: vary(0.26),
+      k: lobes + pick.int(2, 5),
+      count: 96,
+      scale: [1, 0.78],
+      ink: 0,
+    },
+    {
+      radius: 150,
+      amp: vary(0.34),
+      k: lobes * 2 + pick.int(0, 3),
+      count: 60,
+      scale: [1, 0.85],
+      ink: 1,
+    },
   ] as const;
   const wobble = 0.03 + pick.unit() * 0.04;
   const wobbleOrder = lobes * pick.int(4, 6) + pick.int(0, 1);
@@ -134,7 +162,8 @@ export function ribbonTile(address: string, vertical = false): string {
     for (let x = 0; x <= w; x += 4) {
       const t = (x / w) * Math.PI * 2 * waves;
       // The beat divides the waves, so the tile ends where it began.
-      const y = h / 2 + swing * Math.sin(t + phase) * Math.cos((t / waves) * beat);
+      const y =
+        h / 2 + swing * Math.sin(t + phase) * Math.cos((t / waves) * beat);
       d += `${x === 0 ? "M" : "L"}${x} ${round(y)}`;
     }
     return `<path d="${d}" stroke-width="${round(0.7 + 0.7 * Math.abs(Math.sin(phase)))}"/>`;

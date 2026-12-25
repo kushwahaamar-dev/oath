@@ -39,14 +39,21 @@ export async function handleSponsor(
 
   const wait = Math.max(perClient.take(clientId), everyone.take("all"));
   if (wait > 0) {
-    return json({ error: "rate-limited", retryAfterSeconds: Math.ceil(wait / 1000) }, 429, {
-      "retry-after": String(Math.ceil(wait / 1000)),
-    });
+    return json(
+      { error: "rate-limited", retryAfterSeconds: Math.ceil(wait / 1000) },
+      429,
+      {
+        "retry-after": String(Math.ceil(wait / 1000)),
+      },
+    );
   }
 
   const refusal = refusalFor(tx, sponsor.publicKey);
   if (refusal) {
-    return json({ error: "refused", reason: refusal, message: REFUSAL_TEXT[refusal] }, 422);
+    return json(
+      { error: "refused", reason: refusal, message: REFUSAL_TEXT[refusal] },
+      422,
+    );
   }
 
   let lamports: number;
@@ -56,9 +63,15 @@ export async function handleSponsor(
     return json({ error: "devnet-unreachable" }, 503);
   }
   if (lamports < MIN_SPONSOR_LAMPORTS) {
-    return json({ error: "fee-payer-empty", feePayer: sponsor.publicKey.toBase58() }, 503);
+    return json(
+      { error: "fee-payer-empty", feePayer: sponsor.publicKey.toBase58() },
+      503,
+    );
   }
 
   tx.sign([sponsor]);
-  return json({ transaction: Buffer.from(tx.serialize()).toString("base64") }, 200);
+  return json(
+    { transaction: Buffer.from(tx.serialize()).toString("base64") },
+    200,
+  );
 }

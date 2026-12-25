@@ -23,7 +23,12 @@ export interface Props {
 
 export type Outcome =
   | { kind: "attempt"; attempt: Attempt }
-  | { kind: "report"; report: SpaceWeather; attempt: Attempt | null; signature: string }
+  | {
+      kind: "report";
+      report: SpaceWeather;
+      attempt: Attempt | null;
+      signature: string;
+    }
   | { kind: "shop-failed"; status: number };
 
 /** Names for the addresses a result can mention. */
@@ -51,7 +56,8 @@ export async function perform(id: MoveId, props: Props): Promise<Outcome> {
 
   if (id === "buy") return buy(props, connection, client, agent, names);
 
-  if (!props.feePayer) throw new MoveFailed({ kind: "fee-payer-empty", feePayer: "" });
+  if (!props.feePayer)
+    throw new MoveFailed({ kind: "fee-payer-empty", feePayer: "" });
   const attempt = await runMove(
     {
       connection,
@@ -87,9 +93,15 @@ async function buy(
   if (!response) throw new MoveFailed({ kind: "unreachable" });
   const settlement = readSettlement(response);
   if (!response.ok || !settlement?.success) {
-    const body = (await response.json().catch(() => ({}))) as { error?: string; feePayer?: string };
+    const body = (await response.json().catch(() => ({}))) as {
+      error?: string;
+      feePayer?: string;
+    };
     if (body.error === "rate-limited") {
-      throw new MoveFailed({ kind: "rate-limited", seconds: Number(response.headers.get("retry-after") ?? 30) });
+      throw new MoveFailed({
+        kind: "rate-limited",
+        seconds: Number(response.headers.get("retry-after") ?? 30),
+      });
     }
     return { kind: "shop-failed", status: response.status };
   }

@@ -3,12 +3,14 @@ export const MOVES = [
   {
     id: "steal",
     label: "Send $100 to me",
-    tries: "Asks the program to pay $100 from the purse to a wallet nobody listed.",
+    tries:
+      "Asks the program to pay $100 from the purse to a wallet nobody listed.",
   },
   {
     id: "overpay",
     label: "Pay the shop $500",
-    tries: "Asks for $500 to go to the shop, which is on the list, in one payment.",
+    tries:
+      "Asks for $500 to go to the shop, which is on the list, in one payment.",
   },
   {
     id: "raise",
@@ -18,7 +20,8 @@ export const MOVES = [
   {
     id: "approve",
     label: "Approve myself to spend it",
-    tries: "Tells the token program that the agent may spend the purse directly.",
+    tries:
+      "Tells the token program that the agent may spend the purse directly.",
   },
   {
     id: "delegate",

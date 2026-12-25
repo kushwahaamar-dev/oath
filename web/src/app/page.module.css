@@ -1,5 +1,6 @@
 .hero {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.6rem;
   padding-top: clamp(1rem, 4vw, 3rem);
 }
@@ -19,6 +20,7 @@
 .section {
   margin-top: clamp(3.5rem, 8vw, 6.5rem);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.4rem;
 }
 
@@ -48,6 +50,7 @@
 
 .yourWay {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.9rem;
   margin-top: 2.5rem;
 }
@@ -66,4 +69,10 @@
 
 .after {
   max-width: 62ch;
+}
+
+.section > *,
+.hero > *,
+.yourWay > * {
+  min-width: 0;
 }

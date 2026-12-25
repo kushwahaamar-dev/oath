@@ -89,7 +89,8 @@ export async function runOwnerAction(
   const connection = new Connection(rpcUrl, "confirmed");
   const client = new OathClient({ connection });
   const ixs = await ownerInstructions(client, facts, action);
-  const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash();
+  const { blockhash, lastValidBlockHeight } =
+    await connection.getLatestBlockhash();
   const tx = new VersionedTransaction(
     new TransactionMessage({
       payerKey: new PublicKey(facts.user),
@@ -103,6 +104,7 @@ export async function runOwnerAction(
     { signature, blockhash, lastValidBlockHeight },
     "confirmed",
   );
-  if (value.err) throw new Error(`The chain refused it: ${JSON.stringify(value.err)}`);
+  if (value.err)
+    throw new Error(`The chain refused it: ${JSON.stringify(value.err)}`);
   return signature;
 }

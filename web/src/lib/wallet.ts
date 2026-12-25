@@ -20,7 +20,8 @@ export interface SolanaWallet {
   name: string;
 }
 
-const usable = (wallet: Wallet) => CONNECT in wallet.features && SIGN in wallet.features;
+const usable = (wallet: Wallet) =>
+  CONNECT in wallet.features && SIGN in wallet.features;
 
 export function listWallets(): SolanaWallet[] {
   return getWallets()

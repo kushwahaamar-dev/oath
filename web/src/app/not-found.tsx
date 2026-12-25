@@ -16,7 +16,12 @@ export default function NotFound() {
       <form action="/oath/go" method="get" className={styles.form}>
         <label>
           Look up an oath by address
-          <input name="address" autoComplete="off" spellCheck={false} required />
+          <input
+            name="address"
+            autoComplete="off"
+            spellCheck={false}
+            required
+          />
         </label>
         <button type="submit">Look it up</button>
       </form>
@@ -24,7 +29,10 @@ export default function NotFound() {
         {challenge ? (
           <>
             To see one that exists, open{" "}
-            <Link href={`/oath/${challenge.oath}`}>the oath guarding the money on the home page</Link>.
+            <Link href={`/oath/${challenge.oath}`}>
+              the oath guarding the money on the home page
+            </Link>
+            .
           </>
         ) : (
           <>

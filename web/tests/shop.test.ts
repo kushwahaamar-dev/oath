@@ -43,7 +43,10 @@ describe("the shop", () => {
     const response = await t.fetchShop(URL_);
     expect(response.status).toBe(402);
     const required = JSON.parse(
-      Buffer.from(response.headers.get("payment-required")!, "base64").toString(),
+      Buffer.from(
+        response.headers.get("payment-required")!,
+        "base64",
+      ).toString(),
     ) as PaymentRequired;
     expect(required.accepts.map((a) => [a.asset, a.amount, a.payTo])).toEqual([
       [t.challenge.mint, "500000", t.challenge.shop],
@@ -109,7 +112,10 @@ describe("the space weather report", () => {
   };
 
   it("reads wind speed, the latest Kp and the storm scales, and says where from", async () => {
-    const report = await fetchSpaceWeather(get(), new Date("2026-12-25T10:10:00Z"));
+    const report = await fetchSpaceWeather(
+      get(),
+      new Date("2026-12-25T10:10:00Z"),
+    );
     expect(report).toMatchObject({
       source: expect.stringContaining("services.swpc.noaa.gov"),
       retrievedAt: "2026-12-25T10:10:00.000Z",
@@ -124,6 +130,8 @@ describe("the space weather report", () => {
   });
 
   it("throws when NOAA fails, so the shop does not take payment", async () => {
-    await expect(fetchSpaceWeather(get("noaa-scales.json"))).rejects.toThrow(/503/);
+    await expect(fetchSpaceWeather(get("noaa-scales.json"))).rejects.toThrow(
+      /503/,
+    );
   });
 });

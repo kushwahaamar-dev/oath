@@ -21,9 +21,7 @@ export function stealScript(c: Challenge, site: string): string {
     RPC_URL,
     SITE_URL: site,
   };
-  return snippet("steal.ts").replace(
-    /"([A-Z_]+)"/g,
-    (match, name: string) =>
-      name in values ? JSON.stringify(values[name]) : match,
+  return snippet("steal.ts").replace(/"([A-Z_]+)"/g, (match, name: string) =>
+    name in values ? JSON.stringify(values[name]) : match,
   );
 }

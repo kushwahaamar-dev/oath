@@ -2,7 +2,8 @@ import { ribbonTile } from "@/lib/rosette";
 
 import styles from "./Ribbon.module.css";
 
-const uri = (svg: string) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+const uri = (svg: string) =>
+  `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 
 /** The woven border of a note, drawn from the address like the rosette. */
 export function Ribbon({

@@ -21,11 +21,15 @@ type Fetch = (url: string) => Promise<Response>;
 
 async function read<T>(get: Fetch, path: string): Promise<T> {
   const response = await get(`${BASE}/${path}`);
-  if (!response.ok) throw new Error(`NOAA answered ${response.status} for ${path}`);
+  if (!response.ok)
+    throw new Error(`NOAA answered ${response.status} for ${path}`);
   return (await response.json()) as T;
 }
 
-const scaleOf = (raw: { Scale: string | null; Text: string | null }): Scale => ({
+const scaleOf = (raw: {
+  Scale: string | null;
+  Text: string | null;
+}): Scale => ({
   scale: Number(raw.Scale ?? 0),
   text: raw.Text ?? "none",
 });
@@ -36,14 +40,28 @@ export async function fetchSpaceWeather(
   now = new Date(),
 ): Promise<SpaceWeather> {
   const [wind, kp, scales] = await Promise.all([
-    read<{ proton_speed: number; time_tag: string }[]>(get, "summary/solar-wind-speed.json"),
-    read<{ time_tag: string; Kp: number }[]>(get, "noaa-planetary-k-index.json"),
-    read<Record<string, { R: never; S: never; G: never }>>(get, "noaa-scales.json"),
+    read<{ proton_speed: number; time_tag: string }[]>(
+      get,
+      "summary/solar-wind-speed.json",
+    ),
+    read<{ time_tag: string; Kp: number }[]>(
+      get,
+      "noaa-planetary-k-index.json",
+    ),
+    read<Record<string, { R: never; S: never; G: never }>>(
+      get,
+      "noaa-scales.json",
+    ),
   ]);
   const speed = wind[0];
   const latestKp = kp.at(-1);
   const current = scales["0"];
-  if (!speed || !latestKp || !current || !Number.isFinite(Number(speed.proton_speed))) {
+  if (
+    !speed ||
+    !latestKp ||
+    !current ||
+    !Number.isFinite(Number(speed.proton_speed))
+  ) {
     throw new Error("NOAA's answer was not in the expected shape");
   }
   return {

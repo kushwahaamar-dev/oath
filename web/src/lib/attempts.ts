@@ -6,12 +6,7 @@ import type { VersionedTransactionResponse } from "@solana/web3.js";
 import { answerFor } from "./answers";
 
 export type AttemptKind =
-  | "pay"
-  | "extend"
-  | "delegate"
-  | "approve"
-  | "transfer"
-  | "other";
+  "pay" | "extend" | "delegate" | "approve" | "transfer" | "other";
 
 export interface Attempt {
   signature: string;
@@ -60,7 +55,8 @@ export function causeOf(logs: readonly string[]): {
   const custom = /custom program error: 0x([0-9a-f]+)/i.exec(reason ?? "");
   const code = custom ? parseInt(custom[1]!, 16) : null;
   if (program === DEFAULT_PROGRAM_ID.toBase58()) {
-    const name = anchor?.[1] ?? (code !== null ? OATH_ERROR_BY_CODE.get(code) : null);
+    const name =
+      anchor?.[1] ?? (code !== null ? OATH_ERROR_BY_CODE.get(code) : null);
     return { error: name ?? "Failed", program: "Oath" };
   }
   if (program === TOKEN_PROGRAM_ID.toBase58()) {
@@ -108,7 +104,11 @@ export function readAttempt(
           ...(tx.meta?.postTokenBalances ?? []),
           ...(tx.meta?.preTokenBalances ?? []),
         ].find((b) => b.accountIndex === index)?.owner;
-        to = names[recipientToken] ?? names[owner ?? ""] ?? owner ?? recipientToken;
+        to =
+          names[recipientToken] ??
+          names[owner ?? ""] ??
+          owner ??
+          recipientToken;
         break;
       }
       if (decoded?.name === "extend_oath") kind = "extend";

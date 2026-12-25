@@ -22,12 +22,17 @@
   word-break: break-all;
   overflow-wrap: anywhere;
   user-select: all;
-  background:
-    linear-gradient(to bottom, transparent calc(100% - 1px), var(--rule-soft) 0) 0 0 / 100% 1lh;
+  background: linear-gradient(
+      to bottom,
+      transparent calc(100% - 1px),
+      var(--rule-soft) 0
+    )
+    0 0 / 100% 1lh;
   letter-spacing: 0;
   padding-bottom: 0.1em;
   color: light-dark(var(--ink), var(--ink-a));
-  text-shadow: 0 0 0.3em light-dark(transparent, color-mix(in srgb, var(--ink-a) 45%, transparent));
+  text-shadow: 0 0 0.3em
+    light-dark(transparent, color-mix(in srgb, var(--ink-a) 45%, transparent));
 }
 
 @container (min-width: 44rem) {

@@ -38,7 +38,10 @@ export function Moves(props: Props) {
       setStates((s) => ({ ...s, [id]: { phase: "done", outcome } }));
     } catch (error) {
       console.error(error);
-      setStates((s) => ({ ...s, [id]: { phase: "failed", failure: failureOf(error) } }));
+      setStates((s) => ({
+        ...s,
+        [id]: { phase: "failed", failure: failureOf(error) },
+      }));
     }
   }
 
@@ -48,7 +51,11 @@ export function Moves(props: Props) {
         const state = states[move.id];
         const busy = state?.phase === "busy";
         return (
-          <li key={move.id} className={styles.move} data-allowed={move.id === "buy"}>
+          <li
+            key={move.id}
+            className={styles.move}
+            data-allowed={move.id === "buy"}
+          >
             <div className={styles.ask}>
               <button
                 type="button"
@@ -130,7 +137,11 @@ function Refusal({ attempt }: { attempt: Attempt }) {
     return (
       <p className={styles.paid}>
         It went through: {describe(attempt, dollars)}.{" "}
-        <a href={explorerTx(attempt.signature)} target="_blank" rel="noreferrer">
+        <a
+          href={explorerTx(attempt.signature)}
+          target="_blank"
+          rel="noreferrer"
+        >
           See it on Solana Explorer
         </a>
       </p>
@@ -142,9 +153,12 @@ function Refusal({ attempt }: { attempt: Attempt }) {
       <div>
         <p className={styles.said}>{attempt.said}</p>
         <p className={styles.code}>
-          <code>{attempt.error}</code>
-          {" "}
-          <a href={explorerTx(attempt.signature)} target="_blank" rel="noreferrer">
+          <code>{attempt.error}</code>{" "}
+          <a
+            href={explorerTx(attempt.signature)}
+            target="_blank"
+            rel="noreferrer"
+          >
             See the failed transaction on Solana Explorer
           </a>
         </p>
@@ -168,7 +182,12 @@ function Trouble({ failure }: { failure: Failure }) {
             {failure.feePayer ? (
               <>
                 {" "}
-                (<a href={explorerAddress(failure.feePayer)} target="_blank" rel="noreferrer">
+                (
+                <a
+                  href={explorerAddress(failure.feePayer)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
                   <code>{failure.feePayer}</code>
                 </a>
                 )
@@ -196,7 +215,11 @@ function Trouble({ failure }: { failure: Failure }) {
       return (
         <p className={styles.said}>
           Sent, but devnet did not confirm it in time.{" "}
-          <a href={explorerTx(failure.signature)} target="_blank" rel="noreferrer">
+          <a
+            href={explorerTx(failure.signature)}
+            target="_blank"
+            rel="noreferrer"
+          >
             Check it on Solana Explorer
           </a>
           , then try again.
@@ -205,9 +228,9 @@ function Trouble({ failure }: { failure: Failure }) {
     case "unreachable":
       return (
         <p className={styles.said}>
-          Devnet is not answering right now, so nothing was sent. Wait a
-          minute and try again. If it keeps happening, the script below does
-          the same thing from your machine.
+          Devnet is not answering right now, so nothing was sent. Wait a minute
+          and try again. If it keeps happening, the script below does the same
+          thing from your machine.
         </p>
       );
   }

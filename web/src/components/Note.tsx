@@ -26,13 +26,21 @@ export interface NoteProps {
  * A banknote for one oath: rosette, a large amount, and the terms. Ended
  * oaths are cancelled the way bonds are, with holes punched through the paper.
  */
-export function Note({ address, status, amount, caption, children }: NoteProps) {
+export function Note({
+  address,
+  status,
+  amount,
+  caption,
+  children,
+}: NoteProps) {
   const punched = PUNCHED[status];
   return (
     <article
       className={styles.note}
       data-status={status}
-      style={punched ? { ["--holes" as string]: holesMask(punched) } : undefined}
+      style={
+        punched ? { ["--holes" as string]: holesMask(punched) } : undefined
+      }
     >
       <Ribbon address={address} side="top" />
       <Ribbon address={address} side="bottom" />
@@ -41,7 +49,10 @@ export function Note({ address, status, amount, caption, children }: NoteProps) 
       <div className={styles.face}>
         <Rosette address={address} className={styles.rosette} />
         <div className={styles.text}>
-          <p className={styles.amount} style={{ ["--len" as string]: amount.length }}>
+          <p
+            className={styles.amount}
+            style={{ ["--len" as string]: amount.length }}
+          >
             {amount}
           </p>
           <p className={styles.caption}>{caption}</p>

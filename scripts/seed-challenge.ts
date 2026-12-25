@@ -5,12 +5,7 @@
  *
  * Running it again reuses what is there and refills the purse to $10,000.
  */
-import {
-  deriveOathPda,
-  OathClient,
-  oathTerms,
-  usdc,
-} from "@oath-protocol/sdk";
+import { deriveOathPda, OathClient, oathTerms, usdc } from "@oath-protocol/sdk";
 import {
   createAssociatedTokenAccountIdempotentInstruction,
   createMint,
@@ -26,6 +21,7 @@ import {
 } from "@solana/web3.js";
 import bs58 from "bs58";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -42,7 +38,7 @@ const { values } = parseArgs({
   options: {
     rpc: { type: "string" },
     owner: { type: "string" },
-    out: { type: "string", default: "web/src/challenge.json" },
+    out: { type: "string" },
   },
 });
 if (!values.rpc || !values.owner) {
@@ -55,7 +51,9 @@ const client = new OathClient({ connection });
 const owner = Keypair.fromSecretKey(
   Uint8Array.from(JSON.parse(readFileSync(values.owner, "utf8"))),
 );
-const out = resolve(values.out);
+const out = values.out
+  ? resolve(values.out)
+  : fileURLToPath(new URL("../web/src/challenge.json", import.meta.url));
 const previous: Partial<Challenge> = existsSync(out)
   ? JSON.parse(readFileSync(out, "utf8"))
   : {};
@@ -127,9 +125,16 @@ async function main() {
     );
   }
 
-  const oathId = 1n;
-  const [oath] = deriveOathPda(owner.publicKey, agent.publicKey, oathId);
-  if (!(await exists(oath))) {
+  // A finished oath cannot pay again, so a re-run after one ends makes the next.
+  let oathId = BigInt(previous.oathId ?? "1");
+  let [oath] = deriveOathPda(owner.publicKey, agent.publicKey, oathId);
+  let existing = await client.fetchOath(oath);
+  if (existing && existing.status !== "Active") {
+    oathId += 1n;
+    [oath] = deriveOathPda(owner.publicKey, agent.publicKey, oathId);
+    existing = await client.fetchOath(oath);
+  }
+  if (!existing) {
     const register = await client.buildRegisterAgentIx({
       authority: owner.publicKey,
       agent: agent.publicKey,

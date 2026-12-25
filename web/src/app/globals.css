@@ -183,3 +183,10 @@ button {
 .plain-list li::marker {
   color: var(--ink-b);
 }
+
+code {
+  overflow-wrap: anywhere;
+}
+pre code {
+  overflow-wrap: normal;
+}

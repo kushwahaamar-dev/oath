@@ -43,5 +43,7 @@ export const sponsorDeps = (): SponsorDeps => ({
 
 /** Who is asking, as far as the platform tells us. */
 export function clientId(request: Request): string {
-  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  return (
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown"
+  );
 }

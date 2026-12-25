@@ -34,7 +34,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   if (!isAddress(address)) return {};
   return {
     title: `Oath ${shortAddress(address)}`,
-    description: "An oath on Solana: what an AI agent may pay, how much, and until when.",
+    description:
+      "An oath on Solana: what an AI agent may pay, how much, and until when.",
     icons: { icon: `/oath/${address}/rosette.svg?icon` },
   };
 }
@@ -45,7 +46,8 @@ const STATE_TEXT: Record<string, string> = {
     "Expired. The end date has passed, so nothing more can be paid, even though nobody has closed it yet.",
   Revoked: "Ended by its owner. Nothing more can be paid.",
   Fulfilled: "Marked done by its owner. Nothing more can be paid.",
-  Slashed: "Ended after the judge ruled against the agent. Nothing more can be paid.",
+  Slashed:
+    "Ended after the judge ruled against the agent. Nothing more can be paid.",
 };
 
 export default async function OathPage({ params }: Params) {
@@ -97,7 +99,9 @@ function Read({ address, note }: { address: string; note: NoteData }) {
       >
         <p className={styles.spent}>
           {dollars(oath.spent)} spent of {dollars(oath.spendCap)}.{" "}
-          {isChild ? "" : `The purse's owner has approved ${dollars(purse?.approved ?? 0n)} for it to spend.`}
+          {isChild
+            ? ""
+            : `The purse's owner has approved ${dollars(purse?.approved ?? 0n)} for it to spend.`}
         </p>
       </Note>
 
@@ -116,7 +120,11 @@ function Read({ address, note }: { address: string; note: NoteData }) {
           <div>
             <dt>Owner</dt>
             <dd>
-              <a href={explorerAddress(oath.user.toBase58())} target="_blank" rel="noreferrer">
+              <a
+                href={explorerAddress(oath.user.toBase58())}
+                target="_blank"
+                rel="noreferrer"
+              >
                 {oath.user.toBase58()}
               </a>
             </dd>
@@ -124,7 +132,11 @@ function Read({ address, note }: { address: string; note: NoteData }) {
           <div>
             <dt>Agent</dt>
             <dd>
-              <a href={explorerAddress(oath.agent.toBase58())} target="_blank" rel="noreferrer">
+              <a
+                href={explorerAddress(oath.agent.toBase58())}
+                target="_blank"
+                rel="noreferrer"
+              >
                 {oath.agent.toBase58()}
               </a>
             </dd>
@@ -133,7 +145,9 @@ function Read({ address, note }: { address: string; note: NoteData }) {
             <div>
               <dt>Sub-oath of</dt>
               <dd>
-                <Link href={`/oath/${note.parent.toBase58()}`}>{note.parent.toBase58()}</Link>
+                <Link href={`/oath/${note.parent.toBase58()}`}>
+                  {note.parent.toBase58()}
+                </Link>
               </dd>
             </div>
           ) : null}
@@ -141,7 +155,11 @@ function Read({ address, note }: { address: string; note: NoteData }) {
             <div>
               <dt>Purse</dt>
               <dd>
-                <a href={explorerAddress(purse.address.toBase58())} target="_blank" rel="noreferrer">
+                <a
+                  href={explorerAddress(purse.address.toBase58())}
+                  target="_blank"
+                  rel="noreferrer"
+                >
                   {purse.address.toBase58()}
                 </a>
               </dd>
@@ -154,7 +172,8 @@ function Read({ address, note }: { address: string; note: NoteData }) {
         <h2 id="subs">Sub-agents</h2>
         {note.children.length === 0 ? (
           <p>
-            None. {oath.allowedActionTypes.includes("Delegate")
+            None.{" "}
+            {oath.allowedActionTypes.includes("Delegate")
               ? "The agent is allowed to hire sub-agents but has not."
               : "This oath does not let the agent hire sub-agents."}
           </p>
@@ -200,9 +219,14 @@ function Read({ address, note }: { address: string; note: NoteData }) {
 async function Payments({ address }: { address: string }) {
   const result = await readPayments(address).catch(() => null);
   if (!result) return <Unreachable what="the payments" />;
-  const now = Math.floor(Date.now() / 1000);
+  const now = result.readAt;
   if (result.payments.length === 0) {
-    return <p>No payments yet in the last {result.counted.toLocaleString("en-US")} transactions of this oath.</p>;
+    return (
+      <p>
+        No payments yet in the last {result.counted.toLocaleString("en-US")}{" "}
+        transactions of this oath.
+      </p>
+    );
   }
   return (
     <>
@@ -212,7 +236,11 @@ async function Payments({ address }: { address: string }) {
             <span>{p.time ? ago(p.time, now) : "a moment ago"}</span>
             <span>{describe(p, dollars)}</span>
             <a href={explorerTx(p.signature)} target="_blank" rel="noreferrer">
-              Transaction<span className="visually-hidden"> {p.signature.slice(0, 8)}</span>
+              Transaction
+              <span className="visually-hidden">
+                {" "}
+                {p.signature.slice(0, 8)}
+              </span>
             </a>
           </li>
         ))}

@@ -40,10 +40,14 @@ export default async function Home() {
           {note && note !== "down" ? (
             <>
               The agent may ask the program to pay one shop, at most{" "}
-              {dollars(note.oath.perTxCap)} a time, until {longDate(note.oath.expiry)}.{" "}
+              {dollars(note.oath.perTxCap)} a time, until{" "}
+              {longDate(note.oath.expiry)}.{" "}
             </>
           ) : (
-            <>The agent may ask the program to pay one shop, a small amount at a time. </>
+            <>
+              The agent may ask the program to pay one shop, a small amount at a
+              time.{" "}
+            </>
           )}
           It cannot pay anyone else, raise its own limits or end the oath. Only
           the owner of the purse can do that, and nobody on this page is the
@@ -91,7 +95,8 @@ export default async function Home() {
               </ul>
             </Note>
             <p className={styles.read}>
-              Read from the chain at {new Date(note.readAt * 1000).toISOString().slice(11, 19)} UTC.
+              Read from the chain at{" "}
+              {new Date(note.readAt * 1000).toISOString().slice(11, 19)} UTC.
               The page refreshes itself every few seconds.{" "}
               <a href={`/oath/${challenge.oath}`}>Open this oath&apos;s page</a>
             </p>
@@ -104,14 +109,10 @@ export default async function Home() {
         <p className={styles.intro}>
           Each button builds a real transaction, signs it with the key above and
           sends it to devnet. Refused attempts are sent without a preflight
-          check, so they land on the chain and you can read them there. The
-          site only adds a fee payer&apos;s signature, so the agent needs no SOL.
+          check, so they land on the chain and you can read them there. The site
+          only adds a fee payer&apos;s signature, so the agent needs no SOL.
         </p>
-        <Moves
-          challenge={challenge}
-          rpcUrl={RPC_URL}
-          feePayer={feePayer}
-        />
+        <Moves challenge={challenge} rpcUrl={RPC_URL} feePayer={feePayer} />
         <noscript>
           <p className={styles.noscript}>
             The buttons need JavaScript, because your browser has to sign with
@@ -146,7 +147,9 @@ export default async function Home() {
         <h2 id="how-title">Who holds what</h2>
         <HowItWorks
           approved={
-            note && note !== "down" && note.purse ? dollars(note.purse.approved) : undefined
+            note && note !== "down" && note.purse
+              ? dollars(note.purse.approved)
+              : undefined
           }
         />
       </section>
@@ -162,11 +165,15 @@ export default async function Home() {
           One command gives your own agent practice money on your own machine,
           under the same kind of limits.
         </p>
-        <CodeBlock code={MCP_COMMAND} label="Command that adds Oath to Claude Code" language="shell" />
+        <CodeBlock
+          code={MCP_COMMAND}
+          label="Command that adds Oath to Claude Code"
+          language="shell"
+        />
         <p className={styles.after}>
           <a href="/docs">Read the docs</a> for the SDK, for shops that accept
-          these payments, and for every error and what to do about it. The
-          oath on this page is{" "}
+          these payments, and for every error and what to do about it. The oath
+          on this page is{" "}
           <a href={`/oath/${challenge.oath}`}>
             <code>{shortAddress(challenge.oath)}</code>
           </a>
@@ -182,10 +189,14 @@ function NotSeeded() {
     <section className={styles.hero}>
       <h1>The challenge has not been set up on this chain yet.</h1>
       <p className={styles.lede}>
-        Run <code>npx tsx scripts/seed-challenge.ts --rpc &lt;url&gt; --owner &lt;keypair.json&gt;</code>{" "}
+        Run{" "}
+        <code>
+          npx tsx scripts/seed-challenge.ts --rpc &lt;url&gt; --owner
+          &lt;keypair.json&gt;
+        </code>{" "}
         from the repository root. It creates the test dollars, the agent, the
-        oath and the purse, and writes <code>web/src/challenge.json</code>.
-        Then rebuild.
+        oath and the purse, and writes <code>web/src/challenge.json</code>. Then
+        rebuild.
       </p>
     </section>
   );

@@ -18,7 +18,11 @@ export function Rosette({
       className={className}
       viewBox={VIEW_BOX}
       role={title ? "img" : undefined}
-      aria-label={title ? `Rosette engraved from the address ${shortAddress(address)}` : undefined}
+      aria-label={
+        title
+          ? `Rosette engraved from the address ${shortAddress(address)}`
+          : undefined
+      }
       aria-hidden={title ? undefined : true}
       dangerouslySetInnerHTML={{ __html: rosetteMarkup(address, detail) }}
     />

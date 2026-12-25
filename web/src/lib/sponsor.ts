@@ -81,12 +81,18 @@ function computeBudgetRefusal(tx: VersionedTransaction): Refusal | null {
   const keys = tx.message.staticAccountKeys;
   const seen = new Set<number>();
   for (const ix of tx.message.compiledInstructions) {
-    if (!keys[ix.programIdIndex]!.equals(ComputeBudgetProgram.programId)) continue;
+    if (!keys[ix.programIdIndex]!.equals(ComputeBudgetProgram.programId))
+      continue;
     const data = Buffer.from(ix.data);
     const tag = data[0]!;
     if (seen.has(tag)) return "compute-budget";
     seen.add(tag);
-    if (tag === 2 && data.length === 5 && data.readUInt32LE(1) <= MAX_COMPUTE_UNITS) continue;
+    if (
+      tag === 2 &&
+      data.length === 5 &&
+      data.readUInt32LE(1) <= MAX_COMPUTE_UNITS
+    )
+      continue;
     if (
       tag === 3 &&
       data.length === 9 &&

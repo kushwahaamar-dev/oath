@@ -12,24 +12,32 @@ describe("the rosette", () => {
   });
 
   it("is a different drawing for a different address", () => {
-    expect(JSON.stringify(drawRosette(A))).not.toBe(JSON.stringify(drawRosette(B)));
+    expect(JSON.stringify(drawRosette(A))).not.toBe(
+      JSON.stringify(drawRosette(B)),
+    );
     expect(ribbonTile(A)).not.toBe(ribbonTile(B));
   });
 
   it("has engraving density: hundreds of strokes, with varied weight", () => {
     const r = drawRosette(A);
-    const strokes = r.families.reduce((n, f) => n + f.copies.length, 0) + r.rings.length;
+    const strokes =
+      r.families.reduce((n, f) => n + f.copies.length, 0) + r.rings.length;
     expect(strokes).toBeGreaterThan(300);
-    const widths = new Set(r.families.flatMap((f) => f.copies.map((c) => c.width)));
+    const widths = new Set(
+      r.families.flatMap((f) => f.copies.map((c) => c.width)),
+    );
     expect(widths.size).toBeGreaterThan(20);
   });
 
   it("draws a much smaller version for the favicon", () => {
     const full = drawRosette(A, "full");
     const icon = drawRosette(A, "icon");
-    const count = (r: typeof full) => r.families.reduce((n, f) => n + f.copies.length, 0);
+    const count = (r: typeof full) =>
+      r.families.reduce((n, f) => n + f.copies.length, 0);
     expect(count(icon)).toBeLessThan(count(full) / 4);
-    expect(icon.families[0]!.d.length).toBeLessThan(full.families[0]!.d.length / 3);
+    expect(icon.families[0]!.d.length).toBeLessThan(
+      full.families[0]!.d.length / 3,
+    );
   });
 
   it("closes every curve: it ends where it started", () => {

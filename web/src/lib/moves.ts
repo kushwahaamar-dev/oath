@@ -1,8 +1,4 @@
-import {
-  type OathClient,
-  oathTerms,
-  usdc,
-} from "@oath-protocol/sdk";
+import { type OathClient, oathTerms, usdc } from "@oath-protocol/sdk";
 import { createApproveCheckedInstruction } from "@solana/spl-token";
 import {
   type Keypair,

@@ -1,7 +1,10 @@
 // Spend from the purse with nothing but the agent's key. Run it with:
 //   npm i @solana/web3.js @solana/spl-token bs58 tsx
 //   npx tsx steal.ts
-import { getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from "@solana/spl-token";
+import {
+  getAssociatedTokenAddressSync,
+  TOKEN_PROGRAM_ID,
+} from "@solana/spl-token";
 import {
   Connection,
   Keypair,
@@ -67,9 +70,14 @@ tx.sign([agent]);
 const sponsored = await fetch(SITE + "/api/sponsor", {
   method: "POST",
   headers: { "content-type": "application/json" },
-  body: JSON.stringify({ transaction: Buffer.from(tx.serialize()).toString("base64") }),
+  body: JSON.stringify({
+    transaction: Buffer.from(tx.serialize()).toString("base64"),
+  }),
 });
-const body = (await sponsored.json()) as { transaction?: string; error?: string };
+const body = (await sponsored.json()) as {
+  transaction?: string;
+  error?: string;
+};
 if (!body.transaction) throw new Error(`The fee payer said: ${body.error}`);
 
 // No preflight check, so the chain records the attempt even if it fails.

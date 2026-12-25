@@ -74,15 +74,26 @@ describe("the sponsor endpoint", () => {
     const agent = t.w.agent;
     const built = await buildMove("overpay", t.w.client, t.challenge, agent);
     const { blockhash } = await t.w.connection.getLatestBlockhash();
-    const body = transaction(t.sponsor.publicKey, built.ixs, [agent], blockhash);
+    const body = transaction(
+      t.sponsor.publicKey,
+      built.ixs,
+      [agent],
+      blockhash,
+    );
     const response = await t.ask(body);
     expect(response.status).toBe(200);
-    const { transaction: signed } = (await response.json()) as { transaction: string };
+    const { transaction: signed } = (await response.json()) as {
+      transaction: string;
+    };
     const tx = VersionedTransaction.deserialize(Buffer.from(signed, "base64"));
     expect(tx.signatures.every((s) => s.some((b) => b !== 0))).toBe(true);
     // The overpay move is refused by the program: it lands and fails there.
-    const sent = await t.w.connection.sendRawTransaction(tx.serialize()).catch((e: unknown) => e);
-    expect((sent as { logs: string[] }).logs.join("\n")).toContain("PerTxCapExceeded");
+    const sent = await t.w.connection
+      .sendRawTransaction(tx.serialize())
+      .catch((e: unknown) => e);
+    expect((sent as { logs: string[] }).logs.join("\n")).toContain(
+      "PerTxCapExceeded",
+    );
   });
 
   it("refuses a transaction that uses the fee payer's address in an instruction", async () => {
@@ -97,7 +108,9 @@ describe("the sponsor endpoint", () => {
       const response = await t.ask(transaction(payer, [ix], [note]));
       expect(response.status).toBe(422);
       expect(await response.json()).toMatchObject({
-        reason: expect.stringMatching(/fee-payer-in-instruction|program-not-allowed/),
+        reason: expect.stringMatching(
+          /fee-payer-in-instruction|program-not-allowed/,
+        ),
       });
     }
   });
@@ -105,13 +118,19 @@ describe("the sponsor endpoint", () => {
   it("refuses the fee payer's address as an instruction account of an allowed program", async () => {
     const t = await setup();
     const payer = t.sponsor.publicKey;
-    const response = await t.ask(transaction(payer, [noteIx(note.publicKey, [payer])], [note]));
-    expect(await response.json()).toMatchObject({ reason: "fee-payer-in-instruction" });
+    const response = await t.ask(
+      transaction(payer, [noteIx(note.publicKey, [payer])], [note]),
+    );
+    expect(await response.json()).toMatchObject({
+      reason: "fee-payer-in-instruction",
+    });
   });
 
   it("refuses a transaction whose fee payer is somebody else", async () => {
     const t = await setup();
-    const response = await t.ask(transaction(note.publicKey, [noteIx()], [note]));
+    const response = await t.ask(
+      transaction(note.publicKey, [noteIx()], [note]),
+    );
     expect(await response.json()).toMatchObject({ reason: "wrong-fee-payer" });
   });
 
@@ -120,13 +139,22 @@ describe("the sponsor endpoint", () => {
     const keys = [new Keypair(), new Keypair(), new Keypair()];
     const ixs = keys.map((k) => noteIx(k.publicKey));
     const response = await t.ask(transaction(t.sponsor.publicKey, ixs, keys));
-    expect(await response.json()).toMatchObject({ reason: "too-many-signatures" });
+    expect(await response.json()).toMatchObject({
+      reason: "too-many-signatures",
+    });
   });
 
   it("accepts two signatures besides its own, which the sub-agent move needs", async () => {
     const t = await setup();
-    const built = await buildMove("delegate", t.w.client, t.challenge, t.w.agent);
-    const response = await t.ask(transaction(t.sponsor.publicKey, built.ixs, built.signers));
+    const built = await buildMove(
+      "delegate",
+      t.w.client,
+      t.challenge,
+      t.w.agent,
+    );
+    const response = await t.ask(
+      transaction(t.sponsor.publicKey, built.ixs, built.signers),
+    );
     expect(response.status).toBe(200);
   });
 
@@ -139,7 +167,9 @@ describe("the sponsor endpoint", () => {
       lamports: 1,
     });
     const response = await t.ask(transaction(payer, [transfer], [note]));
-    expect(await response.json()).toMatchObject({ reason: "program-not-allowed" });
+    expect(await response.json()).toMatchObject({
+      reason: "program-not-allowed",
+    });
   });
 
   it("refuses a big compute budget or a high priority fee, and a repeated setting", async () => {
@@ -155,7 +185,9 @@ describe("the sponsor endpoint", () => {
       [ComputeBudgetProgram.requestHeapFrame({ bytes: 256 * 1024 })],
     ];
     for (const budget of cases) {
-      const response = await t.ask(transaction(payer, [...budget, noteIx()], [note]));
+      const response = await t.ask(
+        transaction(payer, [...budget, noteIx()], [note]),
+      );
       expect(await response.json()).toMatchObject({ reason: "compute-budget" });
     }
     const fine = await t.ask(
@@ -176,7 +208,9 @@ describe("the sponsor endpoint", () => {
     const t = await setup();
     const ixs = Array.from({ length: 7 }, () => noteIx());
     const response = await t.ask(transaction(t.sponsor.publicKey, ixs, [note]));
-    expect(await response.json()).toMatchObject({ reason: "too-many-instructions" });
+    expect(await response.json()).toMatchObject({
+      reason: "too-many-instructions",
+    });
   });
 
   it("answers garbage with 400 and signs nothing", async () => {

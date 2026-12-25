@@ -11,7 +11,9 @@ export function termSentences(
 ): string[] {
   const who = oath.allowedRecipients.map((r) => {
     const address = r.toBase58();
-    return names[address] ? `${names[address]} (${shortAddress(address)})` : shortAddress(address);
+    return names[address]
+      ? `${names[address]} (${shortAddress(address)})`
+      : shortAddress(address);
   });
   const types = oath.allowedActionTypes;
   const lines = [
@@ -26,6 +28,7 @@ export function termSentences(
       ? "Any website name may be stated with a payment."
       : "Only websites on the oath's list may be stated with a payment.",
   ];
-  if (types.includes("Delegate")) lines[4] = `Allowed actions: ${types.join(", ")}. It may hire sub-agents with narrower oaths.`;
+  if (types.includes("Delegate"))
+    lines[4] = `Allowed actions: ${types.join(", ")}. It may hire sub-agents with narrower oaths.`;
   return lines;
 }

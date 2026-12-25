@@ -11,5 +11,9 @@ export function payingFetch(
   agent: Keypair,
   oath: PublicKey,
 ): typeof fetch {
-  return createOathFetch({ client: new OathClient({ connection }), agent, oath });
+  return createOathFetch({
+    client: new OathClient({ connection }),
+    agent,
+    oath,
+  });
 }

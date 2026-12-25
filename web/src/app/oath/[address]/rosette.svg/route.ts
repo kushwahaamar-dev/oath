@@ -15,7 +15,9 @@ export async function GET(
   } catch {
     return new Response("Not an address", { status: 404 });
   }
-  const detail = new URL(request.url).searchParams.has("icon") ? "icon" : "full";
+  const detail = new URL(request.url).searchParams.has("icon")
+    ? "icon"
+    : "full";
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="${VIEW_BOX}"><style>${STYLE}</style>${rosetteMarkup(address, detail)}</svg>`;
   return new Response(svg, {
     headers: {

@@ -1,5 +1,8 @@
 import { SandboxConnection } from "@oath-protocol/sandbox";
-import { SendTransactionError, type TransactionSignature } from "@solana/web3.js";
+import {
+  SendTransactionError,
+  type TransactionSignature,
+} from "@solana/web3.js";
 import { FailedTransactionMetadata } from "litesvm";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -73,7 +76,9 @@ describe("the script on the home page", () => {
         : Response.json({ feePayer: t.sponsor.publicKey.toBase58() });
     });
     const lines: string[] = [];
-    vi.spyOn(console, "log").mockImplementation((...args) => void lines.push(args.join(" ")));
+    vi.spyOn(console, "log").mockImplementation(
+      (...args) => void lines.push(args.join(" ")),
+    );
 
     mkdirSync(join(__dirname, "generated"), { recursive: true });
     const file = join(__dirname, "generated", "steal.ts");

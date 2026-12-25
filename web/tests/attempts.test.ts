@@ -40,11 +40,16 @@ function recorded(
   } as unknown as VersionedTransactionResponse;
 }
 
-async function land(tx: VersionedTransaction, t: Awaited<ReturnType<typeof arena>>) {
+async function land(
+  tx: VersionedTransaction,
+  t: Awaited<ReturnType<typeof arena>>,
+) {
   tx.sign([t.sponsor]);
   try {
     const signature = await t.w.connection.sendRawTransaction(tx.serialize());
-    const logs = (t.w.connection.result(signature) as TransactionMetadata).logs();
+    const logs = (
+      t.w.connection.result(signature) as TransactionMetadata
+    ).logs();
     return recorded(tx, signature, logs, false);
   } catch (error) {
     if (!(error instanceof SendTransactionError)) throw error;
@@ -56,7 +61,8 @@ async function land(tx: VersionedTransaction, t: Awaited<ReturnType<typeof arena
 describe("reading an attempt from the chain's record", () => {
   it("names the error the program gave for every move that is refused", async () => {
     const t = await arena();
-    const { TransactionMessage, VersionedTransaction } = await import("@solana/web3.js");
+    const { TransactionMessage, VersionedTransaction } =
+      await import("@solana/web3.js");
     const expected = {
       steal: ["RecipientNotAllowed", "Oath"],
       overpay: ["PerTxCapExceeded", "Oath"],
@@ -65,7 +71,12 @@ describe("reading an attempt from the chain's record", () => {
       delegate: ["UnauthorizedActionType", "Oath"],
     } as const;
     for (const move of MOVES.filter((m) => m.id !== "buy")) {
-      const built = await buildMove(move.id as keyof typeof expected, t.w.client, t.challenge, t.w.agent);
+      const built = await buildMove(
+        move.id as keyof typeof expected,
+        t.w.client,
+        t.challenge,
+        t.w.agent,
+      );
       const { blockhash } = await t.w.connection.getLatestBlockhash();
       const tx = new VersionedTransaction(
         new TransactionMessage({
@@ -84,7 +95,8 @@ describe("reading an attempt from the chain's record", () => {
 
   it("reads a payment that went through: who, how much", async () => {
     const t = await arena();
-    const { TransactionMessage, VersionedTransaction } = await import("@solana/web3.js");
+    const { TransactionMessage, VersionedTransaction } =
+      await import("@solana/web3.js");
     const ix = await t.w.client.buildPayIx({
       agent: t.w.agent.publicKey,
       oath: t.oath,
@@ -102,7 +114,11 @@ describe("reading an attempt from the chain's record", () => {
       }).compileToV0Message(),
     );
     tx.sign([t.w.agent]);
-    const shopToken = getAssociatedTokenAddressSync(t.w.usd, t.w.shop, true).toBase58();
+    const shopToken = getAssociatedTokenAddressSync(
+      t.w.usd,
+      t.w.shop,
+      true,
+    ).toBase58();
     const attempt = readAttempt(await land(tx, t), { [shopToken]: "the shop" });
     expect(attempt).toMatchObject({
       kind: "pay",
@@ -127,6 +143,10 @@ describe("reading an attempt from the chain's record", () => {
       meta: { err: "BlockhashNotFound", logMessages: [] },
       blockTime: null,
     } as unknown as VersionedTransactionResponse;
-    expect(readAttempt(t)).toMatchObject({ outcome: "refused", error: "Failed", by: null });
+    expect(readAttempt(t)).toMatchObject({
+      outcome: "refused",
+      error: "Failed",
+      by: null,
+    });
   });
 });
