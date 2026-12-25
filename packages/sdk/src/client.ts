@@ -2,6 +2,7 @@ import anchor, { type Idl, type Wallet } from "@coral-xyz/anchor";
 const { AnchorProvider, BN, Program } = anchor;
 import {
   Connection,
+  type GetProgramAccountsFilter,
   Keypair,
   PublicKey,
   SystemProgram,
@@ -36,6 +37,11 @@ import type {
 
 const require = createRequire(import.meta.url);
 const RAW_IDL = require("./idl/oath.json") as Idl;
+
+// Oath account layout: 8-byte Anchor discriminator, then `user` and `agent`
+// as fixed 32-byte pubkeys ahead of any variable-length field.
+const OATH_USER_OFFSET = 8;
+const OATH_AGENT_OFFSET = 40;
 
 function makeReadonlyWallet(pubkey: PublicKey): Wallet {
   return {
@@ -171,23 +177,27 @@ export class OathClient {
   }
 
   async fetchAllOaths(): Promise<OathAccountView[]> {
-    const rows = (await (this.program.account as any).oath.all()) as Array<{
+    return this.fetchOaths([]);
+  }
+
+  async fetchOathsByUser(user: PublicKey): Promise<OathAccountView[]> {
+    const rows = await this.fetchOaths([{ memcmp: { offset: OATH_USER_OFFSET, bytes: user.toBase58() } }]);
+    return rows.filter((o) => o.user.equals(user));
+  }
+
+  async fetchOathsByAgent(agent: PublicKey): Promise<OathAccountView[]> {
+    const rows = await this.fetchOaths([{ memcmp: { offset: OATH_AGENT_OFFSET, bytes: agent.toBase58() } }]);
+    return rows.filter((o) => o.agent.equals(agent));
+  }
+
+  private async fetchOaths(filters: GetProgramAccountsFilter[]): Promise<OathAccountView[]> {
+    const rows = (await (this.program.account as any).oath.all(filters)) as Array<{
       publicKey: PublicKey;
       account: Record<string, any>;
     }>;
     return rows
       .map((r) => toOathView(r.publicKey, r.account))
       .sort((a, b) => b.createdAt - a.createdAt);
-  }
-
-  async fetchOathsByUser(user: PublicKey): Promise<OathAccountView[]> {
-    const all = await this.fetchAllOaths();
-    return all.filter((o) => o.user.equals(user));
-  }
-
-  async fetchOathsByAgent(agent: PublicKey): Promise<OathAccountView[]> {
-    const all = await this.fetchAllOaths();
-    return all.filter((o) => o.agent.equals(agent));
   }
 
   async fetchConfig(): Promise<ProtocolConfigView | null> {

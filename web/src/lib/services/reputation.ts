@@ -1,7 +1,7 @@
 import { PublicKey } from "@solana/web3.js";
 
-import { fetchAllOathViews } from "@/lib/solana/oath";
-import type { OathStatus, OathView } from "@/lib/types";
+import { fetchOathViewsByAgent } from "@/lib/solana/oath";
+import type { OathStatus } from "@/lib/types";
 import { shortPubkey } from "@/lib/utils";
 
 export interface AgentProfile {
@@ -27,12 +27,7 @@ export interface AgentProfile {
  * Bayesian-flavoured: (fulfilled + α) / (total + α + β).
  */
 export async function loadAgentProfile(pubkey: string): Promise<AgentProfile> {
-  new PublicKey(pubkey);
-
-  const allOaths = await fetchAllOathViews();
-  const agentOaths: OathView[] = allOaths.filter(
-    (o) => o.agent_pubkey === pubkey,
-  );
+  const agentOaths = await fetchOathViewsByAgent(new PublicKey(pubkey));
 
   const fulfilled = agentOaths.filter((o) => o.status === "Fulfilled").length;
   const slashes = agentOaths.filter((o) => o.status === "Slashed").length;
