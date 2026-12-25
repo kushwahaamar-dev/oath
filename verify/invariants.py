@@ -61,20 +61,23 @@ def prove_inv1_vault_conservation() -> bool:
     configured_fee = Int("configured_fee")
     s.add(vault_before >= 0, configured_fee >= 0)
 
-    # Expire path: keeper_fee = min(configured_fee, vault_before), to_agent = vault_before - keeper_fee
+    # expire_oath: keeper_fee = min(configured, vault); to_agent = vault.saturating_sub(keeper_fee);
+    # the two drains run one after the other, each moving at most the current balance.
     keeper_fee = If(configured_fee < vault_before, configured_fee, vault_before)
-    to_agent = vault_before - keeper_fee
-    vault_after_expire = vault_before - to_agent - keeper_fee
+    to_agent = If(vault_before >= keeper_fee, vault_before - keeper_fee, 0)
+    vault_after_agent = vault_before - to_agent
+    vault_after_expire = vault_after_agent - keeper_fee
 
-    # Direct drain paths (fulfill, revoke, slash, cascade_revoke): full drain
+    # fulfill, revoke, slash, cascade_revoke, close: one drain of the whole balance
     to_dest = vault_before
     vault_after_drain = vault_before - to_dest
 
-    # Negation of conservation: any negative transfer, any mismatch, or non-zero residual vault
     violation = Or(
         keeper_fee < 0,
+        keeper_fee > configured_fee,
         to_agent < 0,
-        to_agent + keeper_fee != vault_before,
+        to_agent > vault_before,
+        keeper_fee > vault_after_agent,
         vault_after_expire != 0,
         to_dest < 0,
         vault_after_drain != 0,
@@ -91,23 +94,24 @@ def prove_inv2_state_machine() -> bool:
     s.add(status >= ACTIVE, status <= EXPIRED)
     s.add(next_status >= ACTIVE, next_status <= EXPIRED)
 
-    # All mutating instructions require status == ACTIVE
-    # revoke -> REVOKED, slash -> SLASHED, fulfill -> FULFILLED, expire -> EXPIRED,
-    # cascade_revoke -> REVOKED, record_action/extend -> ACTIVE
-    valid_transition = And(
-        status == ACTIVE,
-        Or(
-            next_status == ACTIVE,
-            next_status == REVOKED,
-            next_status == SLASHED,
-            next_status == FULFILLED,
-            next_status == EXPIRED,
-        ),
+    # Every status-changing instruction starts with require!(status == Active);
+    # the post-states are transcribed from the handlers.
+    instructions = [
+        ("revoke_oath", REVOKED),
+        ("slash", SLASHED),
+        ("fulfill_oath", FULFILLED),
+        ("expire_oath", EXPIRED),
+        ("cascade_revoke_delegated", REVOKED),
+        ("record_action", ACTIVE),
+        ("extend_oath", ACTIVE),
+    ]
+    transition = Or(
+        *[And(status == ACTIVE, next_status == post) for _, post in instructions]
     )
 
-    # Try to find a valid transition starting from any terminal state
+    # Any instruction that can fire from a terminal state breaks the invariant
     s.add(status != ACTIVE)
-    s.add(valid_transition)
+    s.add(transition)
     return prove("INV-2: One-way lifecycle state machine (terminal states absorbing)", s)
 
 
@@ -159,17 +163,17 @@ def prove_inv4_domain_enforcement() -> bool:
     a non-empty domain and a valid proof against allowed_domains_hash.
     """
     s = Solver()
-    domains_restricted = Bool("domains_restricted")
-    has_domain = Bool("has_domain")
-    proof_valid = Bool("proof_valid")
+    hash_nonzero = Bool("hash_nonzero")
+    domain_empty = Bool("domain_empty")
+    merkle_ok = Bool("merkle_ok")
 
-    # Fixed gate (enforced in record_action*, SDK verifyActionScope):
-    # If domains_restricted, MUST have non-empty domain AND valid proof.
-    domain_gate = Implies(domains_restricted, And(has_domain, proof_valid))
+    # record_action_with_domain: when allowed_domains_hash != 0 the handler
+    # requires a non-empty domain and a verifying Merkle proof.
+    authorized = Or(Not(hash_nonzero), And(Not(domain_empty), merkle_ok))
 
-    # Negation: restricted oath authorizes an action without domain or with invalid proof
-    violation = And(domains_restricted, Or(Not(has_domain), Not(proof_valid)))
-    s.add(domain_gate, violation)
+    # Negation: a restricted oath authorizes an action with an empty domain or a bad proof
+    violation = And(hash_nonzero, Or(domain_empty, Not(merkle_ok)))
+    s.add(authorized, violation)
     return prove("INV-4: Committed domain allowlist cannot be bypassed", s)
 
 
@@ -332,7 +336,7 @@ def prove_inv7_timeline_and_ed25519_bounds() -> bool:
 
     # Offsets come from u16::from_le_bytes(...) as usize -> [0, 65535]
     s2.add(ULE(sig_off, 65535), ULE(pk_off, 65535), ULE(msg_off, 65535), ULE(msg_size, 65535))
-    s2.add(ULE(data_len, 10_000_000))  # Solana tx max is 1232 bytes
+    s2.add(ULE(data_len, 1232))  # Solana tx max is 1232 bytes
 
     bounds_gate = And(
         ULE(BitVecVal(16, 64), data_len),
