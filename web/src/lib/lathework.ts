@@ -14,12 +14,11 @@ export function latheLines(address: string, count = 120): string[] {
   const second = 3 + (bytes[1]! % 4);
   const swing = 12 + (bytes[2]! % 8);
   const pinch = 1 + (bytes[3]! % 3);
-  const step = 20;
+  const step = 40;
   return Array.from({ length: count }, (_, i) => {
     const base = ((i + 0.5) * LATHE_HEIGHT) / count;
     const phase = (i / count) * Math.PI * 2;
-    let d = "";
-    for (let x = 0; x <= LATHE_WIDTH; x += step) {
+    const height = (x: number) => {
       const t = (x / LATHE_WIDTH) * Math.PI * 2;
       // A second, slower wave swells and pinches the first, so the lines
       // crowd together in some places and open out in others.
@@ -30,9 +29,16 @@ export function latheLines(address: string, count = 120): string[] {
           swell *
           Math.sin(first * t + phase * 2) *
           Math.cos(second * t - phase);
-      d += `${x === 0 ? "M" : "L"}${x} ${Math.round(y * 10) / 10}`;
+      return Math.round(y * 10) / 10;
+    };
+    // Curves from midpoint to midpoint, so the line has no corners.
+    let d = `M0 ${height(0)}`;
+    for (let x = step; x < LATHE_WIDTH; x += step) {
+      const y = height(x);
+      const half = Math.round(((y + height(x + step)) / 2) * 10) / 10;
+      d += `Q${x} ${y} ${x + step / 2} ${half}`;
     }
-    return d;
+    return `${d}L${LATHE_WIDTH} ${height(LATHE_WIDTH)}`;
   });
 }
 

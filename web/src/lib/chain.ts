@@ -36,11 +36,12 @@ export function remember<T>(
   return value;
 }
 
-export type EffectiveStatus = OathAccountView["status"];
+/** "Stopped" is an oath that is fine itself but hangs from one that has ended. */
+export type EffectiveStatus = OathAccountView["status"] | "Stopped";
 
 export interface Note {
   oath: OathAccountView;
-  /** "Expired" once the date has passed, even if nobody has closed it. */
+  /** What the program would say now: a passed date or an ended parent counts, even if nobody has closed anything. */
   status: EffectiveStatus;
   purse: PurseView | null;
   /** The oath directly above this one, if this is a sub-oath. */
@@ -51,11 +52,15 @@ export interface Note {
   readAt: number;
 }
 
-export const effectiveStatus = (
+export function effectiveStatus(
   oath: OathAccountView,
   now: number,
-): EffectiveStatus =>
-  oath.status === "Active" && now >= oath.expiry ? "Expired" : oath.status;
+  parentsLive = true,
+): EffectiveStatus {
+  if (oath.status !== "Active") return oath.status;
+  if (now >= oath.expiry) return "Expired";
+  return parentsLive ? "Active" : "Stopped";
+}
 
 export function readNote(address: string): Promise<Note | null> {
   return remember(`note:${address}`, 4000, async () => {
@@ -69,9 +74,12 @@ export function readNote(address: string): Promise<Note | null> {
     const root = chain.at(-1) ?? oath;
     const purse = await client.fetchPurse(root.user, root.oathPda);
     const readAt = Math.floor(Date.now() / 1000);
+    const parentsLive = chain.every(
+      (above) => effectiveStatus(above, readAt) === "Active",
+    );
     return {
       oath,
-      status: effectiveStatus(oath, readAt),
+      status: effectiveStatus(oath, readAt, parentsLive),
       purse,
       parent: oath.parent,
       children,

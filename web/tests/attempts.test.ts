@@ -93,6 +93,37 @@ describe("reading an attempt from the chain's record", () => {
     }
   });
 
+  it("says so when the agent's SOL is gone and a new account cannot be opened", async () => {
+    const t = await arena();
+    t.w.svm.setAccount(t.w.agent.publicKey, {
+      ...t.w.svm.getAccount(t.w.agent.publicKey)!,
+      lamports: 0,
+    });
+    const built = await buildMove(
+      "delegate",
+      t.w.client,
+      t.challenge,
+      t.w.agent,
+    );
+    const { TransactionMessage, VersionedTransaction } =
+      await import("@solana/web3.js");
+    const tx = new VersionedTransaction(
+      new TransactionMessage({
+        payerKey: t.sponsor.publicKey,
+        recentBlockhash: (await t.w.connection.getLatestBlockhash()).blockhash,
+        instructions: built.ixs,
+      }).compileToV0Message(),
+    );
+    tx.sign(built.signers);
+    expect(readAttempt(await land(tx, t))).toMatchObject({
+      kind: "delegate",
+      outcome: "refused",
+      error: "NoSol",
+      by: "the chain",
+      said: "The agent's wallet has no SOL to open a new account with.",
+    });
+  });
+
   it("reads a payment that went through: who, how much", async () => {
     const t = await arena();
     const { TransactionMessage, VersionedTransaction } =

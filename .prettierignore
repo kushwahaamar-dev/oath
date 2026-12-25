@@ -7,3 +7,6 @@ build
 test-ledger
 packages/sdk/src/idl
 release
+web/tests/generated
+web/e2e/.run
+web/.next

@@ -1,5 +1,6 @@
 import type { OathAccountView, PurseView } from "@oath-protocol/sdk";
 
+import type { EffectiveStatus } from "./chain";
 import { dollars, longDate, shortAddress } from "./format";
 
 const ZERO = (b: Uint8Array) => b.every((x) => x === 0);
@@ -44,14 +45,14 @@ const who = (oath: OathAccountView, names: Record<string, string>) =>
     .join(", ");
 
 /**
- * What the agent can still spend: nothing once the oath has ended or has no
- * purse, otherwise the least of what the owner approved, what the purse holds
- * and what the oath's own total leaves.
+ * What the agent can still spend: nothing once the oath or one above it has
+ * ended or there is no purse, otherwise the least of what the owner approved,
+ * what the purse holds and what the oath's own total leaves.
  */
 export function spendable(
   oath: OathAccountView,
   purse: PurseView | null,
-  status: OathAccountView["status"],
+  status: EffectiveStatus,
 ) {
   if (status !== "Active" || !purse) return 0n;
   const left = oath.spendCap - oath.spent;

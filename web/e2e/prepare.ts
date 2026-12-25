@@ -19,6 +19,8 @@ const write = (name: string, key: Keypair) =>
   writeFileSync(join(run, name), JSON.stringify([...key.secretKey]));
 write("owner.json", owner);
 write("sponsor.json", sponsor);
+// New keys, so the challenge an earlier run made is not theirs to reuse.
+writeFileSync(join(here, "../src/challenge.json"), "{}\n");
 
 const connection = new Connection(rpc, "confirmed");
 for (const key of [owner, sponsor]) {
@@ -37,6 +39,8 @@ execFileSync(
     rpc,
     "--owner",
     join(run, "owner.json"),
+    "--sponsor",
+    join(run, "sponsor.json"),
   ],
   { stdio: "inherit" },
 );

@@ -50,7 +50,7 @@ export function ThemeToggle() {
       <span className={styles.track} aria-hidden="true">
         <span className={styles.knob} />
       </span>
-      Dark mode
+      <span className={styles.label}>Dark mode</span>
     </button>
   );
 }

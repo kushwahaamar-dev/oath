@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 
-import { holesMask } from "@/lib/rosette";
 import { penMark } from "@/lib/lathework";
+import { layerUrl } from "@/lib/print";
+import { holesMask } from "@/lib/rosette";
 
-import { Lathework } from "./Lathework";
 import { Ribbon } from "./Ribbon";
 import { Rosette } from "./Rosette";
 import styles from "./Note.module.css";
@@ -14,6 +14,7 @@ const PUNCHED: Record<string, string> = {
   Fulfilled: "done",
   Slashed: "slashed",
   Expired: "expired",
+  Stopped: "ended",
 };
 
 const MICROPRINT = "PAYS ONLY WHAT THE OWNER ALLOWED";
@@ -48,9 +49,10 @@ export function Note({
     <article
       className={styles.note}
       data-status={status}
-      style={
-        punched ? { ["--holes" as string]: holesMask(punched) } : undefined
-      }
+      style={{
+        ["--tint" as string]: layerUrl(address, "tint"),
+        ...(punched && { ["--holes" as string]: holesMask(punched) }),
+      }}
     >
       {punched ? <div className={styles.holes} aria-hidden="true" /> : null}
       {isVoid ? (
@@ -60,35 +62,19 @@ export function Note({
           ))}
         </div>
       ) : null}
-      <Ribbon address={address} side="top" />
-      <Ribbon address={address} side="bottom" />
-      <Ribbon address={address} side="left" />
-      <Ribbon address={address} side="right" />
-      <Lathework address={address} />
-      {(["tl", "tr", "bl", "br"] as const).map((corner) => (
-        <span
-          key={corner}
-          aria-hidden="true"
-          className={`${styles.corner} ${styles[corner]}`}
-        >
-          {amount}
-        </span>
-      ))}
+      <div className={styles.tint} aria-hidden="true" />
+      <Ribbon address={address} />
       <div className={styles.head} aria-hidden="true">
+        <span className={styles.corner}>{amount}</span>
         <span className={styles.issuer}>OATH</span>
         <span className={styles.title}>{MICROPRINT}</span>
         <span className={styles.number}>No. {serial}</span>
+        <span className={styles.corner}>{amount}</span>
       </div>
       <div className={styles.face}>
         {isVoid ? null : (
           <div className={styles.rosettes}>
-            <Rosette address={address} className={styles.rosette} />
-            <Rosette
-              address={`${address}:counter`}
-              detail="icon"
-              title={false}
-              className={styles.counter}
-            />
+            <Rosette address={address} />
           </div>
         )}
         <div className={styles.text}>
@@ -120,6 +106,9 @@ export function Note({
         </div>
       </div>
       <div className={styles.foot}>
+        <span className={styles.corner} aria-hidden="true">
+          {amount}
+        </span>
         <p className={styles.serial}>
           <span className="visually-hidden">Oath address </span>
           {address}
@@ -130,6 +119,9 @@ export function Note({
           </svg>
           <span>Owner</span>
         </div>
+        <span className={styles.corner} aria-hidden="true">
+          {amount}
+        </span>
         <p className={styles.second} aria-hidden="true">
           Series {second}
         </p>

@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { Suspense } from "react";
 
 import { CodeBlock } from "@/components/CodeBlock";
@@ -9,13 +10,14 @@ import { Moves } from "@/components/Moves";
 import { Note } from "@/components/Note";
 import { NotStops } from "@/components/NotStops";
 import { Refresher } from "@/components/Refresher";
+import { Section } from "@/components/Section";
 import { Tally } from "@/components/Tally";
 import { Unreachable } from "@/components/Unreachable";
 import { challenge } from "@/lib/challenge";
 import { readNote } from "@/lib/chain";
 import { MCP_COMMAND, RPC_URL } from "@/lib/config";
 import { dollars, shortAddress } from "@/lib/format";
-import { sponsorKeypair } from "@/lib/sponsor-server";
+import { keepPurseFull, sponsorKeypair } from "@/lib/sponsor-server";
 import { stealScript } from "@/lib/snippets";
 import { spendable, spendableWhy, termRows } from "@/lib/terms-text";
 
@@ -31,7 +33,7 @@ export default async function Home() {
   const site = `${incoming.get("x-forwarded-proto") ?? (host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https")}://${host}`;
 
   return (
-    <>
+    <div className={styles.page}>
       <Refresher />
       <section className={styles.hero} aria-labelledby="hero-title">
         <h1 id="hero-title">
@@ -54,8 +56,7 @@ export default async function Home() {
         <KeyDisplay secret={challenge.agentSecretKey} agent={challenge.agent} />
       </section>
 
-      <section className={styles.section} aria-labelledby="moves-title">
-        <h2 id="moves-title">Your moves</h2>
+      <Section id="moves-title" title="Your moves">
         <p className={styles.intro}>
           Each button builds a real transaction, signs it with the key above and
           sends it to devnet. Refused attempts are sent without a preflight
@@ -92,32 +93,26 @@ export default async function Home() {
             label="Copy the script"
           />
         </div>
-      </section>
+      </Section>
 
-      <section className={styles.section} aria-labelledby="tally-title">
-        <h2 id="tally-title">What people have tried</h2>
+      <Section id="tally-title" title="What people have tried">
         <a className={styles.skipTally} href="#how-title">
           Skip the list of attempts
         </a>
         <Suspense fallback={<p className={styles.plain}>Reading the chain.</p>}>
           <Tally />
         </Suspense>
-      </section>
+      </Section>
 
-      <section className={styles.section} aria-labelledby="how-title">
-        <h2 id="how-title">Who holds what</h2>
-        <Suspense fallback={<HowItWorks />}>
-          <HowApproved />
-        </Suspense>
-      </section>
+      <Section id="how-title" title="Who holds what">
+        <HowItWorks />
+      </Section>
 
-      <section className={styles.section} aria-labelledby="not-title">
-        <h2 id="not-title">What it does not stop</h2>
+      <Section id="not-title" title="What it does not stop">
         <NotStops agentHoldsSol />
-      </section>
+      </Section>
 
-      <section className={styles.section} aria-labelledby="agent-title">
-        <h2 id="agent-title">Put it on your agent</h2>
+      <Section id="agent-title" title="Put it on your agent">
         <p className={styles.intro}>
           One command gives your own agent practice money on your own machine,
           under the same kind of limits.
@@ -136,8 +131,8 @@ export default async function Home() {
           </a>
           .
         </p>
-      </section>
-    </>
+      </Section>
+    </div>
   );
 }
 
@@ -153,13 +148,15 @@ async function HeroNote() {
       </p>
     );
   }
-  const why = spendableWhy(note.oath, note.purse);
+  const { purse } = note;
+  if (purse && note.status === "Active") after(() => keepPurseFull(purse));
+  const why = spendableWhy(note.oath, purse);
   return (
     <div className={styles.noteBlock}>
       <Note
         address={challenge.oath}
         status={note.status}
-        amount={dollars(spendable(note.oath, note.purse, note.status))}
+        amount={dollars(spendable(note.oath, purse, note.status))}
         caption={
           note.status === "Active"
             ? "the agent can spend now"
@@ -178,17 +175,6 @@ async function HeroNote() {
   );
 }
 
-async function HowApproved() {
-  const note = challenge
-    ? await readNote(challenge.oath).catch(() => null)
-    : null;
-  return (
-    <HowItWorks
-      approved={note?.purse ? dollars(note.purse.approved) : undefined}
-    />
-  );
-}
-
 function NotSeeded() {
   return (
     <section className={styles.hero}>
@@ -197,7 +183,7 @@ function NotSeeded() {
         Run{" "}
         <code>
           npx tsx scripts/seed-challenge.ts --rpc &lt;url&gt; --owner
-          &lt;keypair.json&gt;
+          &lt;keypair.json&gt; --sponsor &lt;keypair.json&gt;
         </code>{" "}
         from the repository root. It creates the test dollars, the agent, the
         oath and the purse, and writes <code>web/src/challenge.json</code>. Then

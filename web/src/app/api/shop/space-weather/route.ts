@@ -8,6 +8,7 @@ export async function GET(request: Request) {
   // The shared budget is spent only by clients inside their own limit.
   let wait = limits.shopPerClient.take(clientId(request));
   if (wait === 0) wait = limits.shopEveryone.take("all");
+  if (wait === 0) wait = limits.shopPerDay.take("all");
   if (wait > 0) {
     const seconds = Math.ceil(wait / 1000);
     return Response.json(

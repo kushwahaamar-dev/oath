@@ -1,0 +1,40 @@
+.rosette {
+  position: relative;
+  aspect-ratio: 1;
+}
+
+.rosette::before,
+.rosette::after,
+.counter {
+  content: "";
+  position: absolute;
+  inset: 0;
+  -webkit-mask: var(--a) center / 100% 100% no-repeat;
+  mask: var(--a) center / 100% 100% no-repeat;
+  background: linear-gradient(var(--angle), var(--ink-a), var(--ink-b));
+}
+
+.rosette::after {
+  -webkit-mask-image: var(--b);
+  mask-image: var(--b);
+  background: linear-gradient(var(--angle), var(--ink-b), var(--ink-a));
+}
+
+.counter {
+  inset: auto -6% -4% auto;
+  width: 34%;
+  aspect-ratio: 1;
+  -webkit-mask-image: var(--counter);
+  mask-image: var(--counter);
+}
+
+@media (min-resolution: 2.5dppx) {
+  .rosette::before {
+    -webkit-mask-image: var(--a-fine);
+    mask-image: var(--a-fine);
+  }
+  .rosette::after {
+    -webkit-mask-image: var(--b-fine);
+    mask-image: var(--b-fine);
+  }
+}

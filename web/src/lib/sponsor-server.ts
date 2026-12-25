@@ -1,9 +1,11 @@
+import type { PurseView } from "@oath-protocol/sdk";
 import { Connection, type Keypair, PublicKey } from "@solana/web3.js";
 
 import { RPC_URL } from "./config";
 import { challenge } from "./challenge";
 import { rpcFetch } from "./rpc-fetch";
 import { RateLimit } from "./rate-limit";
+import { refillPurse } from "./refill";
 import { parseKeypair } from "./sponsor";
 import type { SponsorDeps } from "./sponsor-handler";
 
@@ -33,14 +35,33 @@ async function balance(address: string): Promise<number> {
   return lamports;
 }
 
+const DAY_MS = 24 * 60 * 60_000;
+
 export const limits = {
   perClient: new RateLimit(20, 60_000),
   everyone: new RateLimit(300, 60_000),
   shopPerClient: new RateLimit(10, 60_000),
   shopEveryone: new RateLimit(120, 60_000),
-  // About 1,000 signed transactions is a few SOL of headroom at the fee payer's usual fee.
-  perDay: new RateLimit(5000, 24 * 60 * 60_000),
+  // A signed move costs at most 15,000 lamports, so a day of nothing but moves is 0.075 SOL.
+  perDay: new RateLimit(5000, DAY_MS),
+  shopPerDay: new RateLimit(3000, DAY_MS),
+  // Every oath page is a handful of chain reads, and the public node counts them.
+  oathPerClient: new RateLimit(60, 60_000),
 };
+
+const refills = new RateLimit(1, 60_000);
+
+/** Tops the challenge's purse up when it runs low, at most once a minute. The fee payer is also the test coin's mint. */
+export async function keepPurseFull(purse: PurseView): Promise<void> {
+  const printer = sponsorKeypair();
+  if (!printer || !challenge || refills.take("purse") > 0) return;
+  await refillPurse(
+    connection,
+    printer,
+    new PublicKey(challenge.mint),
+    purse,
+  ).catch((error: unknown) => console.error("Refill failed", error));
+}
 
 export const sponsorDeps = (): SponsorDeps => ({
   sponsor: sponsorKeypair(),
@@ -57,11 +78,9 @@ export const sponsorDeps = (): SponsorDeps => ({
  * x-real-ip. With neither header everyone shares one bucket, which is safe if
  * strict.
  */
-export function clientId(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",");
+export function clientId({ headers }: { headers: Headers }): string {
+  const forwarded = headers.get("x-forwarded-for")?.split(",");
   return (
-    request.headers.get("x-real-ip")?.trim() ||
-    forwarded?.at(-1)?.trim() ||
-    "shared"
+    headers.get("x-real-ip")?.trim() || forwarded?.at(-1)?.trim() || "shared"
   );
 }

@@ -1,0 +1,29 @@
+.section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.4rem 3rem;
+  padding-top: 0.9rem;
+  border-top: 3px double var(--ink);
+}
+
+.section > h2 {
+  font-variation-settings: "wdth" 112;
+  font-weight: 700;
+  font-size: clamp(1.4rem, 2.6vw, 1.75rem);
+  letter-spacing: 0;
+  scroll-margin-top: 1.5rem;
+}
+
+.content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.4rem;
+  min-width: 0;
+}
+
+@media (min-width: 64rem) {
+  .section {
+    grid-template-columns: 17rem minmax(0, 1fr);
+    padding-top: 1.2rem;
+  }
+}

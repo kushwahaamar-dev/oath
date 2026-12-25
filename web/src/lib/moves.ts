@@ -80,7 +80,7 @@ export async function buildMove(
           recipients: [new PublicKey(challenge.shop)],
           spendCap: usdc(5000),
           perTxCap: usdc("0.50"),
-          stakeLamports: 890_880n,
+          stakeLamports: 1_000_000n,
           hours: 24,
         }),
       });

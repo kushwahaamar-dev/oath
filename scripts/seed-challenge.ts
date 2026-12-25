@@ -1,9 +1,12 @@
 /**
  * Sets up the public challenge on a chain and writes web/src/challenge.json.
  *
- *   npx tsx scripts/seed-challenge.ts --rpc <url> --owner <keypair.json> [--out <file>]
+ *   npx tsx scripts/seed-challenge.ts --rpc <url> --owner <keypair.json> --sponsor <keypair.json> [--out <file>]
  *
- * Running it again reuses what is there and refills the purse to $10,000.
+ * The owner makes the oath and owns the purse; keep that key off the server.
+ * The sponsor is the key the site holds. It pays network fees and is the test
+ * dollar's mint, so the site can refill the purse and do nothing else to it.
+ * Running this again reuses what is there and refills the purse to $10,000.
  */
 import {
   deriveOathPda,
@@ -34,29 +37,40 @@ import { parseArgs } from "node:util";
 import type { Challenge } from "../web/src/lib/challenge-type.js";
 
 const PURSE_DOLLARS = 10_000;
+// Anyone with the key may pay the shop, or declare payments, all year. At
+// $0.50 a time nobody gets through this, and the purse holds the real limit.
+const TOTAL_DOLLARS = 1_000_000_000;
 const AGENT_NAME = "oath-challenge-agent";
 const CIRCLE_DEVNET_USDC = new PublicKey(
   "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
 );
-const AGENT_MIN_LAMPORTS = 0.05 * LAMPORTS_PER_SOL;
+// Pays the agent's deposit and the rent the "Hand off the budget" move asks for.
+const AGENT_LAMPORTS = 0.02 * LAMPORTS_PER_SOL;
+const OWNER_MIN_LAMPORTS = 0.1 * LAMPORTS_PER_SOL;
 
 const { values } = parseArgs({
   options: {
     rpc: { type: "string" },
     owner: { type: "string" },
+    sponsor: { type: "string" },
     out: { type: "string" },
   },
 });
-if (!values.rpc || !values.owner) {
-  console.error("Usage: seed-challenge.ts --rpc <url> --owner <keypair.json>");
+if (!values.rpc || !values.owner || !values.sponsor) {
+  console.error(
+    "Usage: seed-challenge.ts --rpc <url> --owner <keypair.json> --sponsor <keypair.json>",
+  );
   process.exit(1);
 }
 
 const connection = new Connection(values.rpc, "confirmed");
 const client = new OathClient({ connection });
-const owner = Keypair.fromSecretKey(
-  Uint8Array.from(JSON.parse(readFileSync(values.owner, "utf8"))),
-);
+const readKey = (file: string) =>
+  Keypair.fromSecretKey(
+    Uint8Array.from(JSON.parse(readFileSync(file, "utf8")) as number[]),
+  );
+const owner = readKey(values.owner);
+const sponsor = readKey(values.sponsor);
 const out = values.out
   ? resolve(values.out)
   : fileURLToPath(new URL("../web/src/challenge.json", import.meta.url));
@@ -76,12 +90,10 @@ const exists = async (address: PublicKey) =>
   (await connection.getAccountInfo(address)) !== null;
 
 async function main() {
-  if ((await connection.getBalance(owner.publicKey)) < 2 * LAMPORTS_PER_SOL) {
-    const sig = await connection.requestAirdrop(
-      owner.publicKey,
-      2 * LAMPORTS_PER_SOL,
+  if ((await connection.getBalance(owner.publicKey)) < OWNER_MIN_LAMPORTS) {
+    throw new Error(
+      `The owner ${owner.publicKey.toBase58()} needs at least ${OWNER_MIN_LAMPORTS / LAMPORTS_PER_SOL} SOL`,
     );
-    await connection.confirmTransaction(sig, "confirmed");
   }
 
   const agent = previous.agentSecretKey
@@ -90,7 +102,7 @@ async function main() {
   const mint =
     previous.mint && (await exists(new PublicKey(previous.mint)))
       ? new PublicKey(previous.mint)
-      : await createMint(connection, owner, owner.publicKey, null, 6);
+      : await createMint(connection, owner, sponsor.publicKey, null, 6);
   const thief = previous.thief
     ? new PublicKey(previous.thief)
     : Keypair.generate().publicKey;
@@ -118,13 +130,13 @@ async function main() {
   );
 
   const agentBalance = await connection.getBalance(agent.publicKey);
-  if (agentBalance < AGENT_MIN_LAMPORTS) {
+  if (agentBalance < AGENT_LAMPORTS) {
     await client.send(
       [
         SystemProgram.transfer({
           fromPubkey: owner.publicKey,
           toPubkey: agent.publicKey,
-          lamports: 0.1 * LAMPORTS_PER_SOL,
+          lamports: AGENT_LAMPORTS - agentBalance,
         }),
       ],
       [owner],
@@ -159,7 +171,7 @@ async function main() {
       terms: oathTerms({
         purpose: "Pay for the space weather report, $0.50 a time",
         recipients: [owner.publicKey],
-        spendCap: usdc(1_000_000),
+        spendCap: usdc(TOTAL_DOLLARS),
         perTxCap: usdc("0.50"),
         stakeLamports: 10_000_000n,
         // The program allows at most 366 days.
@@ -178,7 +190,7 @@ async function main() {
         createMintToInstruction(
           mint,
           ata(owner.publicKey),
-          owner.publicKey,
+          sponsor.publicKey,
           amount,
         ),
         ...(await client.buildFundPurseIxs({
@@ -186,10 +198,10 @@ async function main() {
           oath,
           mint,
           amount,
-          approve: usdc(PURSE_DOLLARS),
+          approve: usdc(TOTAL_DOLLARS),
         })),
       ],
-      [owner],
+      [owner, sponsor],
     );
   }
   const finalPurse = await client.fetchPurse(owner.publicKey, oath);

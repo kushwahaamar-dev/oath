@@ -1,6 +1,7 @@
 import { OG_SIZE, oathImage } from "@/lib/og";
 import { readNote } from "@/lib/chain";
 import { dollars, longDate, shortAddress } from "@/lib/format";
+import { spendable } from "@/lib/terms-text";
 
 export const size = OG_SIZE;
 export const contentType = "image/png";
@@ -17,7 +18,7 @@ export default async function Image({
   return oathImage(
     address,
     note
-      ? `${dollars(note.oath.spendCap - note.oath.spent)} left to spend`
+      ? `${dollars(spendable(note.oath, note.purse, note.status))} can be spent now`
       : `Oath ${shortAddress(address)}`,
     note
       ? `${note.status}. No more than ${dollars(note.oath.perTxCap)} a payment, until ${longDate(note.oath.expiry)}.`

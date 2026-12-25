@@ -1,7 +1,7 @@
 .page {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 2.6rem;
+  gap: 3rem;
   padding-top: 1rem;
 }
 
@@ -25,26 +25,6 @@
 .state[data-status="Fulfilled"],
 .state[data-status="Slashed"] {
   border-left-color: var(--ink-soft);
-}
-
-.spent {
-  font-size: 1rem;
-  color: var(--ink-soft);
-  max-width: 46ch;
-}
-
-.block {
-  display: grid;
-  gap: 1rem;
-}
-.block h2 {
-  font-size: 1.5rem;
-  padding-top: 0.9rem;
-  border-top: 3px double var(--ink);
-  font-family: var(--font-archivo), sans-serif;
-  font-variation-settings: "wdth" 112;
-  font-weight: 700;
-  letter-spacing: 0;
 }
 
 .parties {

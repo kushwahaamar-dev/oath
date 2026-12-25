@@ -39,3 +39,14 @@
   transform: translateX(1.1rem);
   box-shadow: 0 0 10px var(--ink-c);
 }
+
+/* Beside the links there is only room for the switch itself. */
+@media (max-width: 30rem) {
+  .label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

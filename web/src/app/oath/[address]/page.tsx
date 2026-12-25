@@ -1,5 +1,5 @@
-import { PublicKey } from "@solana/web3.js";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -7,12 +7,20 @@ import { Suspense } from "react";
 import { Note } from "@/components/Note";
 import { OwnerActions } from "@/components/OwnerActions";
 import { Refresher } from "@/components/Refresher";
+import { Section } from "@/components/Section";
 import { Unreachable } from "@/components/Unreachable";
+import { isAddress } from "@/lib/address";
 import { challenge } from "@/lib/challenge";
-import { type Note as NoteData, readNote, readPayments } from "@/lib/chain";
+import {
+  effectiveStatus,
+  type Note as NoteData,
+  readNote,
+  readPayments,
+} from "@/lib/chain";
 import { explorerAddress, explorerTx, RPC_URL } from "@/lib/config";
 import { ago, dollars, longDate, shortAddress } from "@/lib/format";
 import { describe } from "@/lib/attempt-text";
+import { clientId, limits } from "@/lib/sponsor-server";
 import {
   spendable,
   spendableWhy,
@@ -25,14 +33,6 @@ import styles from "./page.module.css";
 export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ address: string }> };
-
-const isAddress = (text: string) => {
-  try {
-    return new PublicKey(text).toBase58() === text;
-  } catch {
-    return false;
-  }
-};
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { address } = await params;
@@ -53,11 +53,21 @@ const STATE_TEXT: Record<string, string> = {
   Fulfilled: "Marked done by its owner. Nothing more can be paid.",
   Slashed:
     "Ended after the judge ruled against the agent. Nothing more can be paid.",
+  Stopped:
+    "Stopped, because an oath above this one has ended. Nothing more can be paid.",
 };
 
 export default async function OathPage({ params }: Params) {
   const { address } = await params;
   if (!isAddress(address)) notFound();
+  if (limits.oathPerClient.take(clientId({ headers: await headers() })) > 0) {
+    return (
+      <div className={styles.page}>
+        <h1>That is a lot of oaths in one minute.</h1>
+        <p>Wait a minute, then reload.</p>
+      </div>
+    );
+  }
   const note = await readNote(address).catch(() => "down" as const);
   if (note === "down") {
     return (
@@ -77,7 +87,7 @@ function Read({ address, note }: { address: string; note: NoteData }) {
   const isChild = note.parent !== null;
   const names = challenge ? { [challenge.shop]: "the shop" } : {};
   const budget = spendable(oath, purse, status);
-  const live = oath.status === "Active";
+  const live = status === "Active";
 
   return (
     <div className={styles.page}>
@@ -107,17 +117,15 @@ function Read({ address, note }: { address: string; note: NoteData }) {
         <p className={styles.why}>{spendableWhy(oath, purse)}</p>
       ) : null}
 
-      <section className={styles.block} aria-labelledby="terms">
-        <h2 id="terms">The terms</h2>
+      <Section id="terms" title="The terms">
         <ul className="plain-list">
           {termSentences(oath, names).map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ul>
-      </section>
+      </Section>
 
-      <section className={styles.block} aria-labelledby="parties">
-        <h2 id="parties">Who is who</h2>
+      <Section id="parties" title="Who is who">
         <dl className={styles.parties}>
           <div>
             <dt>Owner</dt>
@@ -168,10 +176,9 @@ function Read({ address, note }: { address: string; note: NoteData }) {
             </div>
           ) : null}
         </dl>
-      </section>
+      </Section>
 
-      <section className={styles.block} aria-labelledby="subs">
-        <h2 id="subs">Sub-agents</h2>
+      <Section id="subs" title="Sub-agents">
         {note.children.length === 0 ? (
           <p>
             None.{" "}
@@ -181,24 +188,26 @@ function Read({ address, note }: { address: string; note: NoteData }) {
           </p>
         ) : (
           <ul className={styles.subs}>
-            {note.children.map((child) => (
-              <li key={child.oathPda.toBase58()}>
-                <Link href={`/oath/${child.oathPda.toBase58()}`}>
-                  {shortAddress(child.oathPda.toBase58())}
-                </Link>
-                {`: ${dollars(child.spendCap - child.spent)} left of ${dollars(child.spendCap)}, until ${longDate(child.expiry)}, ${child.status === "Active" ? "active" : child.status.toLowerCase()}.`}
-              </li>
-            ))}
+            {note.children.map((child) => {
+              const state = effectiveStatus(child, note.readAt, live);
+              return (
+                <li key={child.oathPda.toBase58()}>
+                  <Link href={`/oath/${child.oathPda.toBase58()}`}>
+                    {shortAddress(child.oathPda.toBase58())}
+                  </Link>
+                  {`: ${dollars(child.spendCap - child.spent)} left of ${dollars(child.spendCap)}, until ${longDate(child.expiry)}, ${state.toLowerCase()}.`}
+                </li>
+              );
+            })}
           </ul>
         )}
-      </section>
+      </Section>
 
-      <section className={styles.block} aria-labelledby="payments">
-        <h2 id="payments">Payments</h2>
+      <Section id="payments" title="Payments">
         <Suspense fallback={<p>Reading the chain.</p>}>
           <Payments address={address} />
         </Suspense>
-      </section>
+      </Section>
 
       {isChild ? null : (
         <OwnerActions
@@ -208,7 +217,7 @@ function Read({ address, note }: { address: string; note: NoteData }) {
             user: oath.user.toBase58(),
             agent: oath.agent.toBase58(),
             mint: purse?.mint.toBase58() ?? null,
-            active: live,
+            active: oath.status === "Active",
           }}
         />
       )}

@@ -11,6 +11,7 @@ import {
   VersionedTransaction,
 } from "@solana/web3.js";
 
+import { waitFor } from "./wait";
 import { signTransaction } from "./wallet";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
 
@@ -100,11 +101,10 @@ export async function runOwnerAction(
   );
   const signed = await signTransaction(wallet, account, tx.serialize());
   const signature = await connection.sendRawTransaction(signed);
-  const { value } = await connection.confirmTransaction(
-    { signature, blockhash, lastValidBlockHeight },
-    "confirmed",
-  );
-  if (value.err)
-    throw new Error(`The chain refused it: ${JSON.stringify(value.err)}`);
+  const landed = await waitFor(connection, signature, lastValidBlockHeight);
+  if (!landed)
+    throw new Error("The chain never took it, and now it cannot. Try again.");
+  if (landed.err)
+    throw new Error(`The chain refused it: ${JSON.stringify(landed.err)}`);
   return signature;
 }

@@ -32,7 +32,7 @@ describe("oath-mcp --practice", () => {
     expect(text).toContain("Status: Active");
     expect(text).toContain("Can spend now: $20.00");
     expect(text).toContain("$5.00 per payment, $20.00 in total, $0.00 spent");
-    expect(text).toContain("in 1d 0h");
+    expect(text).toMatch(/in (1d 0h|23h 59m)/);
   });
 
   it("sells practice goods, charges exactly the price, and shows what it cost", async () => {

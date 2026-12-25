@@ -19,7 +19,7 @@ export interface Family {
 export interface Rosette {
   families: Family[];
   /** Woven rings with a wavelength that divides the main curve's lobes. */
-  rings: { d: string; width: number }[];
+  rings: string[];
   ringRadius: number;
   /** Where the iris colour starts, in degrees. */
   inkAngle: number;
@@ -130,13 +130,12 @@ export function drawRosette(
         };
       }),
     })),
-    rings: Array.from({ length: icon ? 2 : 6 }, (_, j) => ({
-      d: curve(
+    rings: Array.from({ length: icon ? 2 : 6 }, (_, j) =>
+      curve(
         (t) => 945 + 26 * Math.sin(lobes * 8 * t + (j * Math.PI * 2) / 6),
         lobes * 8 * (icon ? 12 : 22),
       ),
-      width: 1,
-    })),
+    ),
     ringRadius: 1010,
     inkAngle: pick.int(0, 359),
   };

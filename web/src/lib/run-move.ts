@@ -8,6 +8,7 @@ import {
 
 import { type Attempt, readAttempt } from "./attempts";
 import type { Built } from "./moves";
+import { waitFor } from "./wait";
 
 export type Failure =
   | { kind: "fee-payer-empty"; feePayer: string }
@@ -95,20 +96,10 @@ export async function runMove(rig: Rig, built: Built): Promise<Attempt> {
     .catch(() => null);
   if (!signature) throw new MoveFailed({ kind: "unreachable" });
 
-  for (let tries = 0; tries < 40; tries++) {
-    const { value } = await connection.getSignatureStatuses([signature]);
-    if (value[0]?.confirmationStatus) {
-      const landed = await readBack(connection, signature, rig.names);
-      if (landed) return landed;
-    }
-    if (
-      tries % 8 === 7 &&
-      (await connection.getBlockHeight()) > lastValidBlockHeight
-    )
-      break;
-    await sleep(500);
-  }
-  throw new MoveFailed({ kind: "not-confirmed", signature });
+  const landed = await waitFor(connection, signature, lastValidBlockHeight);
+  const attempt = landed && (await readBack(connection, signature, rig.names));
+  if (!attempt) throw new MoveFailed({ kind: "not-confirmed", signature });
+  return attempt;
 }
 
 export async function readBack(

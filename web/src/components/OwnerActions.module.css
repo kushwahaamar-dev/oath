@@ -69,6 +69,7 @@
   font-size: 0.92rem;
   color: var(--ink-soft);
 }
-.result {
-  min-height: 1.5rem;
+/* Always in the page, so a screen reader hears what lands in it. */
+.result:empty {
+  margin-top: -1rem;
 }

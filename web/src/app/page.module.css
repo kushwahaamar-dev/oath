@@ -1,3 +1,9 @@
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(3.5rem, 8vw, 6rem);
+}
+
 .hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -37,36 +43,9 @@
   gap: 0.8rem;
 }
 
-.section {
-  margin-top: clamp(3.5rem, 8vw, 6rem);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1.4rem;
-}
-
-.section h2 {
-  padding-top: 0.9rem;
-  border-top: 3px double var(--ink);
-  font-family: var(--font-archivo), sans-serif;
-  font-variation-settings: "wdth" 112;
-  font-weight: 700;
-  font-size: clamp(1.4rem, 2.6vw, 1.9rem);
-  letter-spacing: 0;
-}
-
 .intro,
 .plain {
   max-width: 62ch;
-}
-
-.terms {
-  list-style: none;
-  margin: 0.6rem 0 0;
-  padding: 0;
-  display: grid;
-  gap: 0.35rem;
-  font-size: 1.05rem;
-  max-width: 44ch;
 }
 
 .read {
@@ -107,7 +86,6 @@
   max-width: 62ch;
 }
 
-.section > *,
 .hero > *,
 .yourWay > * {
   min-width: 0;

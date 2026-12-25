@@ -116,16 +116,20 @@ function Answer({ state }: { state: State }) {
           <dd>{report.solarWind.speedKmPerSecond} km/s</dd>
         </div>
         <div>
-          <dt>Kp index</dt>
+          <dt>Kp index, 0 to 9</dt>
           <dd>{report.kp.index}</dd>
         </div>
         <div>
-          <dt>Storm scales</dt>
-          <dd>
-            Radio {report.scales.radioBlackouts.scale}, radiation{" "}
-            {report.scales.solarRadiation.scale}, geomagnetic{" "}
-            {report.scales.geomagneticStorms.scale}
-          </dd>
+          <dt>Magnetic storm</dt>
+          <dd>{storm("G", report.scales.geomagneticStorms.scale)}</dd>
+        </div>
+        <div>
+          <dt>Radiation storm</dt>
+          <dd>{storm("S", report.scales.solarRadiation.scale)}</dd>
+        </div>
+        <div>
+          <dt>Radio blackout</dt>
+          <dd>{storm("R", report.scales.radioBlackouts.scale)}</dd>
         </div>
       </dl>
       <p className={styles.source}>
@@ -137,6 +141,10 @@ function Answer({ state }: { state: State }) {
     </div>
   );
 }
+
+/** NOAA writes its storm scales as a letter and 1 to 5, and 0 when there is none. */
+const storm = (letter: "G" | "S" | "R", scale: number) =>
+  scale === 0 ? "None" : `${letter}${scale}`;
 
 function Refusal({ attempt }: { attempt: Attempt }) {
   if (attempt.outcome === "went through") {

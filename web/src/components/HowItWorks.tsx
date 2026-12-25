@@ -1,7 +1,7 @@
 import styles from "./HowItWorks.module.css";
 
 /** Who holds what: the owner and the agent both point at the program. */
-export function HowItWorks({ approved }: { approved?: string }) {
+export function HowItWorks() {
   return (
     <figure className={styles.figure}>
       <svg
@@ -65,9 +65,8 @@ export function HowItWorks({ approved }: { approved?: string }) {
           <h3>You own the purse</h3>
           <p>
             The purse is an ordinary token account in your name. You approve the
-            oath to spend {approved ? `up to ${approved}` : "a set amount"} from
-            it, and you can end the oath and take every coin back yourself, with
-            no help from the program.
+            oath to spend from it, up to an amount you set. You can end the oath
+            and take every coin back yourself, with no help from the program.
           </p>
         </li>
         <li className={styles.party}>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { LAYERS, printLayer } from "../src/lib/print";
 import { drawRosette, punchedWord, ribbonTile } from "../src/lib/rosette";
 
 const A = "3P7o9Mh8BCfA7ijY9Kie8toJJSdiut4HqpJZwXDPjrKv";
@@ -69,5 +70,25 @@ describe("the wave tint", () => {
     expect(latheLines(A)).toEqual(latheLines(A));
     expect(latheLines(A)).not.toEqual(latheLines(B));
     expect(latheLines(A)).toHaveLength(120);
+  });
+});
+
+describe("the layers of a note's print", () => {
+  it("are whole pictures in white, so a style sheet can ink them", () => {
+    for (const layer of LAYERS) {
+      const svg = printLayer(A, layer);
+      expect(svg, layer).toMatch(/^<svg xmlns=.*<\/svg>$/s);
+      expect(svg, layer).not.toMatch(/var\(|undefined|NaN/);
+      expect(printLayer(B, layer), layer).not.toBe(svg);
+    }
+  });
+
+  it("draw every line of the rosette once between the two inks", () => {
+    const r = drawRosette(A);
+    const lines = (layer: "rosette-a" | "rosette-b") =>
+      printLayer(A, layer).match(/<use /g)!.length;
+    expect(lines("rosette-a") + lines("rosette-b")).toBe(
+      r.families.reduce((n, f) => n + f.copies.length, 0),
+    );
   });
 });

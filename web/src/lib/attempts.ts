@@ -47,6 +47,10 @@ export function causeOf(logs: readonly string[]): {
     .map((line) => /^Program (\S+) failed: (.*)$/.exec(line))
     .find((m) => m !== null);
   if (!failed) return null;
+  // The chain opens accounts before the program looks at anything else.
+  if (logs.some((line) => /insufficient lamports/.test(line))) {
+    return { error: "NoSol", program: "the chain" };
+  }
   const [, program, reason] = failed;
   const anchor = [...logs]
     .reverse()

@@ -18,11 +18,9 @@
 .label {
   font-family: var(--font-archivo), sans-serif;
   font-variation-settings: "wdth" 100;
-  font-size: 0.8rem;
+  font-size: 1.05rem;
   font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
+  letter-spacing: 0;
 }
 
 /* The key is 88 characters. The width is set in characters, and the font

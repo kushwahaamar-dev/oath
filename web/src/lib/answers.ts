@@ -42,7 +42,7 @@ export const OATH_ANSWERS: Record<OathErrorCode, Answer> = {
   },
   ZeroStake: {
     said: "The stake must be more than zero.",
-    fix: "Set a stake of at least the minimum, 890,880 lamports.",
+    fix: "Stake at least what the chain asks to keep an empty account open. getMinimumBalanceForRentExemption(0) tells you.",
   },
   InvalidCaps: {
     said: "The per-payment limit is higher than the total.",
@@ -229,6 +229,11 @@ export const OTHER_ANSWERS: Record<string, Answer & { program: string }> = {
     program: "the token program",
     said: "The account holds less than that.",
     fix: "Add money first or send less.",
+  },
+  NoSol: {
+    program: "the chain",
+    said: "The agent's wallet has no SOL to open a new account with.",
+    fix: "Somebody with the key has taken its SOL. With some left, the oath itself says no.",
   },
   InsufficientDelegatedAmount: {
     program: "the token program",
