@@ -13,13 +13,15 @@ import path from "node:path";
 import { env } from "@/lib/config";
 import { OATH_IDL, type OathProgram } from "./idl";
 
-let cachedConnection: Connection | undefined;
+const cachedConnections = new Map<Commitment, Connection>();
 
 export function getConnection(commitment: Commitment = "confirmed"): Connection {
-  if (!cachedConnection) {
-    cachedConnection = new Connection(env.NEXT_PUBLIC_SOLANA_RPC_URL, commitment);
+  let conn = cachedConnections.get(commitment);
+  if (!conn) {
+    conn = new Connection(env.NEXT_PUBLIC_SOLANA_RPC_URL, commitment);
+    cachedConnections.set(commitment, conn);
   }
-  return cachedConnection;
+  return conn;
 }
 
 export function programId(): PublicKey {
@@ -33,11 +35,12 @@ export function programId(): PublicKey {
  * - Locally: falls back to reading the JSON file at `p`.
  */
 export function loadKeypair(p: string): Keypair {
-  const envKey = p.includes("agent")
-    ? process.env.AGENT_KEYPAIR_JSON
-    : p.includes("oracle")
-      ? process.env.ORACLE_KEYPAIR_JSON
-      : undefined;
+  const envKey =
+    p === env.AGENT_KEYPAIR_PATH
+      ? process.env.AGENT_KEYPAIR_JSON
+      : p === env.ORACLE_KEYPAIR_PATH
+        ? process.env.ORACLE_KEYPAIR_JSON
+        : undefined;
   if (envKey) {
     const decoded = Buffer.from(envKey, "base64").toString("utf8");
     return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(decoded)));

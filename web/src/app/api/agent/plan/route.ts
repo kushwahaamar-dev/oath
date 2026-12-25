@@ -37,9 +37,13 @@ export async function POST(req: Request): Promise<Response> {
   const { request, user_pubkey, oath_id } = parsed.data;
 
   const agentKp = loadKeypair(env.AGENT_KEYPAIR_PATH);
-  const agentPubkey = parsed.data.agent_pubkey
-    ? new PublicKey(parsed.data.agent_pubkey)
-    : agentKp.publicKey;
+  const agentPubkey = agentKp.publicKey;
+  if (parsed.data.agent_pubkey && parsed.data.agent_pubkey !== agentPubkey.toBase58()) {
+    return NextResponse.json(
+      { error: "agent_pubkey does not match the server agent key" },
+      { status: 400 },
+    );
+  }
 
   const proposal = await proposeOath(request);
   const user = new PublicKey(user_pubkey);

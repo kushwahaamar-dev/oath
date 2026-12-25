@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
  * x402 + Oath-gated booking endpoint.
  *
  * 1. Without `x-payment`, returns HTTP 402 with the x402 payment challenge.
- * 2. When `x-oath-pda` is provided, verifies the Oath directly against Solana
+ * 2. Requires `x-oath-pda` and verifies the Oath directly against Solana
  *    RPC — refusing Revoked, Slashed, Expired, or missing oaths with HTTP 403.
  */
 const Body = z.object({
@@ -31,43 +31,8 @@ export async function POST(req: Request): Promise<Response> {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
-  if (oathPdaHeader) {
-    let pk: PublicKey;
-    try {
-      pk = new PublicKey(oathPdaHeader);
-    } catch {
-      return NextResponse.json(
-        { error: "invalid x-oath-pda header" },
-        { status: 403 },
-      );
-    }
-
-    const oath = await fetchOathView(pk);
-    if (!oath) {
-      return NextResponse.json(
-        { error: "oath not found on-chain", code: "OathNotFound" },
-        { status: 403 },
-      );
-    }
-    if (oath.status !== "Active") {
-      return NextResponse.json(
-        {
-          error: `oath is ${oath.status}; refusing service`,
-          code: "OathNotActive",
-        },
-        { status: 403 },
-      );
-    }
-    if (Math.floor(Date.now() / 1000) >= oath.expiry) {
-      return NextResponse.json(
-        { error: "oath expired; refusing service", code: "OathExpired" },
-        { status: 403 },
-      );
-    }
-  }
-
-  if (!paymentHeader) {
-    return NextResponse.json(
+  const challenge = () =>
+    NextResponse.json(
       {
         asset: "USDC",
         amount_micro: usdcToMicro(parsed.data.price_usdc).toString(),
@@ -77,6 +42,52 @@ export async function POST(req: Request): Promise<Response> {
       },
       { status: 402 },
     );
+
+  if (!oathPdaHeader) {
+    if (!paymentHeader) {
+      return challenge();
+    }
+    return NextResponse.json(
+      { error: "x-oath-pda header required", code: "OathRequired" },
+      { status: 403 },
+    );
+  }
+
+  let pk: PublicKey;
+  try {
+    pk = new PublicKey(oathPdaHeader);
+  } catch {
+    return NextResponse.json(
+      { error: "invalid x-oath-pda header" },
+      { status: 403 },
+    );
+  }
+
+  const oath = await fetchOathView(pk);
+  if (!oath) {
+    return NextResponse.json(
+      { error: "oath not found on-chain", code: "OathNotFound" },
+      { status: 403 },
+    );
+  }
+  if (oath.status !== "Active") {
+    return NextResponse.json(
+      {
+        error: `oath is ${oath.status}; refusing service`,
+        code: "OathNotActive",
+      },
+      { status: 403 },
+    );
+  }
+  if (Math.floor(Date.now() / 1000) >= oath.expiry) {
+    return NextResponse.json(
+      { error: "oath expired; refusing service", code: "OathExpired" },
+      { status: 403 },
+    );
+  }
+
+  if (!paymentHeader) {
+    return challenge();
   }
 
   return NextResponse.json({
@@ -86,6 +97,6 @@ export async function POST(req: Request): Promise<Response> {
     time_iso: parsed.data.time_iso,
     paid_usdc: parsed.data.price_usdc,
     settlement: paymentHeader,
-    oath_verified: Boolean(oathPdaHeader),
+    oath_verified: true,
   });
 }

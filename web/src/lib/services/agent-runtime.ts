@@ -286,7 +286,7 @@ export async function executeOath(params: ExecuteParams): Promise<ExecuteResult>
     break;
   }
 
-  return { steps, final_message: finalMessage || "Completed.", slashed: false };
+  return { steps, final_message: finalMessage || "Stopped without completing the task.", slashed: false };
 }
 
 async function tryAutoSlash(params: {

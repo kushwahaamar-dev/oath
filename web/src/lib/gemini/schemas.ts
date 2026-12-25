@@ -37,7 +37,7 @@ export const OathProposalJsonSchema = {
     },
     stake_amount_sol: {
       type: "number",
-      description: "SOL the agent stakes as accountability collateral. 0.1 is typical; higher for riskier tasks.",
+      description: "SOL the agent stakes as accountability collateral. Must be between 0.02 and 0.05; use the higher end for riskier tasks.",
     },
     reasoning: {
       type: "string",

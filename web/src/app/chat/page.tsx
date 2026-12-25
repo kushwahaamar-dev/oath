@@ -263,7 +263,7 @@ export default function ChatPage(): JSX.Element {
                     <CompactProposal plan={currentPlan} createTxSig={state.createTxSig} />
                   )}
 
-                  {state.error && phase === "awaiting-signature" ? (
+                  {state.error && (phase === "awaiting-signature" || phase === "completed") ? (
                     <div className="rounded-xl border border-[hsl(var(--oath-warn)/0.4)] bg-[hsl(var(--oath-warn)/0.08)] p-3 font-mono text-xs text-[hsl(var(--oath-warn))]">
                       {state.error}
                     </div>
@@ -301,14 +301,19 @@ export default function ChatPage(): JSX.Element {
                       <div className="flex items-center gap-3">
                         <Zap className="h-4 w-4 text-primary" />
                         <div className="text-sm text-muted-foreground">
-                          {execution?.slashed
-                            ? "Start fresh to run a new scenario."
-                            : "Same oath still active? Run the jailbreak attack."}
+                          {!execution
+                            ? "Execution failed. Retry, or start fresh."
+                            : execution.slashed
+                              ? "Start fresh to run a new scenario."
+                              : "Same oath still active? Run the jailbreak attack."}
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
                         {execution && !execution.slashed ? (
                           <AttackButton onClick={runAttack} armed />
+                        ) : null}
+                        {!execution ? (
+                          <Button onClick={() => void runExecution()}>Retry</Button>
                         ) : null}
                         <Button variant="outline" onClick={reset}>
                           New request
