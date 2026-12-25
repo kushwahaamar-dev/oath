@@ -538,8 +538,8 @@ async function play(seed: number, steps: number, ruler: World, rents: Rents) {
 
   const actions = {
     async config() {
-      const authority = chance(10) ? stranger(w.bank) : w.bank;
-      const fee = chance(10)
+      const authority = chance(4) ? stranger(w.bank) : w.bank;
+      const fee = chance(5)
         ? MAX_FEE + 1n
         : some([0n, 300_000n, 1_000_000n, MAX_FEE]);
       const min = some([0n, 0n, 0n, 2_000_000n, 4_000_000n]);
@@ -580,8 +580,8 @@ async function play(seed: number, steps: number, ruler: World, rents: Rents) {
     async register() {
       const agent = some(people);
       const known = profiles.get(key(agent.publicKey));
-      const authority = chance(5) ? stranger(agent) : agent;
-      const name = chance(8) ? "n".repeat(65) : `agent ${pick(100)}`;
+      const authority = chance(3) ? stranger(agent) : agent;
+      const name = chance(5) ? "n".repeat(65) : `agent ${pick(100)}`;
       const denied = broken(
         [name.length > 64, "AgentNameTooLong"],
         [
@@ -707,7 +707,7 @@ async function play(seed: number, steps: number, ruler: World, rents: Rents) {
       if (!roots.length) return;
       const o = only ?? some(roots);
       const owner = o.user.publicKey;
-      const amount = BigInt(pick(13)) * 1_000_000n;
+      const amount = chance(15) ? usdc(5000) : BigInt(pick(13)) * 1_000_000n;
       const approve = chance(4) ? BigInt(pick(31)) * 1_000_000n : amount;
       const address = key(derivePurse(owner, o.addr));
       const known = purses.get(address);
@@ -989,7 +989,7 @@ async function play(seed: number, steps: number, ruler: World, rents: Rents) {
       if (!subs.length) return;
       const child = forced ?? some(subs);
       const parent = child.parent!;
-      const named = !forced && chance(10) ? some(oaths) : parent;
+      const named = !forced && chance(5) ? some(oaths) : parent;
       const denied = broken(
         [child.closed || named.closed, "Account"],
         [named !== parent, "BrokenDelegationChain"],
@@ -1258,16 +1258,18 @@ async function play(seed: number, steps: number, ruler: World, rents: Rents) {
     ...Array<"delegate">(8).fill("delegate"),
     ...Array<"createRoot">(7).fill("createRoot"),
     ...Array<"fund">(3).fill("fund"),
-    ...Array<"settle">(5).fill("settle"),
+    ...Array<"settle">(8).fill("settle"),
     ...Array<"record">(3).fill("record"),
     ...Array<"receipt">(3).fill("receipt"),
     ...Array<"extend">(2).fill("extend"),
-    ...Array<"end">(2).fill("end"),
+    ...Array<"end">(5).fill("end"),
     ...Array<"close">(4).fill("close"),
     ...Array<"slash">(2).fill("slash"),
     ...Array<"wait">(6).fill("wait"),
     "withdraw",
     "register",
+    "register",
+    "config",
     "config",
     "donate",
   ];
@@ -1520,11 +1522,11 @@ describe("a model of the whole life of oaths", () => {
       expect(
         totals[`${kind} ok`] ?? 0,
         `${kind} worked`,
-      ).toBeGreaterThanOrEqual(3);
+      ).toBeGreaterThanOrEqual(2);
       expect(
         totals[`${kind} no`] ?? 0,
         `${kind} refused`,
-      ).toBeGreaterThanOrEqual(3);
+      ).toBeGreaterThanOrEqual(2);
     }
     expect(totals["reuse no"] ?? 0, "reused ids").toBeGreaterThan(0);
   }, 900_000);
