@@ -1,9 +1,9 @@
 use anchor_lang::prelude::*;
 
+use crate::chain::act;
 use crate::errors::OathError;
 use crate::events::ActionRecorded;
-use crate::merkle::check_domain;
-use crate::state::{ActionType, Oath};
+use crate::state::{Action, ActionType, Oath};
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
 pub struct RecordActionArgs {
@@ -19,6 +19,9 @@ pub struct RecordActionArgs {
 /// The agent declares something the chain cannot do for it, such as an API
 /// call. This checks the declaration against the oath and counts it. It moves
 /// no money; `pay` does that.
+///
+/// Remaining accounts, for a sub-oath only: every oath above it, from its
+/// parent up to the root.
 #[derive(Accounts)]
 pub struct RecordAction<'info> {
     pub agent: Signer<'info>,
@@ -30,16 +33,23 @@ pub struct RecordAction<'info> {
     pub oath: Account<'info, Oath>,
 }
 
-pub fn handler(ctx: Context<RecordAction>, args: RecordActionArgs) -> Result<()> {
+pub fn handler<'info>(
+    ctx: Context<'_, '_, 'info, 'info, RecordAction<'info>>,
+    args: RecordActionArgs,
+) -> Result<()> {
     let oath = &mut ctx.accounts.oath;
-    let now = Clock::get()?.unix_timestamp;
-
-    oath.spent = oath.validate_action_scope(now, args.action_type, args.recipient, args.amount)?;
-    let domain_hash = check_domain(oath.allowed_domains_hash, &args.domain, &args.merkle_proof)?;
-    oath.action_count = oath
-        .action_count
-        .checked_add(1)
-        .ok_or(OathError::MathOverflow)?;
+    let (_, domain_hash) = act(
+        oath,
+        ctx.remaining_accounts,
+        Clock::get()?.unix_timestamp,
+        &Action {
+            kind: args.action_type,
+            recipient: args.recipient,
+            amount: args.amount,
+            domain: &args.domain,
+            domain_proof: &args.merkle_proof,
+        },
+    )?;
 
     emit!(ActionRecorded {
         oath: oath.key(),

@@ -24,12 +24,13 @@ import bs58 from "bs58";
 import {
   FailedTransactionMetadata,
   type InnerInstruction,
-  type LiteSVM,
   type TransactionMetadata,
 } from "litesvm";
 
+import type { Svm } from "./svm.js";
+
 const context = { slot: 0 };
-type Result = ReturnType<LiteSVM["sendTransaction"]>;
+type Result = ReturnType<Svm["sendTransaction"]>;
 
 function tokenAmount(amount: bigint, decimals: number) {
   const uiAmount = Number(amount) / 10 ** decimals;
@@ -94,7 +95,7 @@ export class SandboxConnection extends Connection {
     { result: Result; keys: PublicKey[] }
   >();
 
-  constructor(private readonly svm: LiteSVM) {
+  constructor(private readonly svm: Svm) {
     super("http://sandbox.invalid", "confirmed");
   }
 
@@ -195,8 +196,12 @@ export class SandboxConnection extends Connection {
     return rows;
   }) as unknown as Connection["getProgramAccounts"];
 
+  override async getGenesisHash(): Promise<string> {
+    return "sandbox";
+  }
+
   override async getBalance(key: PublicKey): Promise<number> {
-    return Number(this.svm.getBalance(key) ?? 0n);
+    return Number(this.svm.getBalance(key));
   }
 
   override async getMinimumBalanceForRentExemption(

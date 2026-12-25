@@ -6,7 +6,6 @@ import {
   AGENT_SEED,
   CONFIG_SEED,
   DEFAULT_PROGRAM_ID,
-  DELEGATION_SEED,
   OATH_SEED,
   RECEIPT_SEED,
   VAULT_SEED,
@@ -64,16 +63,6 @@ export function deriveAgentProfilePda(
 ): [PublicKey, number] {
   return PublicKey.findProgramAddressSync(
     [AGENT_SEED, agent.toBuffer()],
-    programId,
-  );
-}
-
-export function deriveDelegationLinkPda(
-  childOath: PublicKey,
-  programId: PublicKey = DEFAULT_PROGRAM_ID,
-): [PublicKey, number] {
-  return PublicKey.findProgramAddressSync(
-    [DELEGATION_SEED, childOath.toBuffer()],
     programId,
   );
 }

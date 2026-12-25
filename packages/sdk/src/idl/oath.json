@@ -8,98 +8,9 @@
   },
   "instructions": [
     {
-      "name": "cascade_revoke_delegated",
-      "docs": [
-        "Mark a sub-oath revoked once its parent has ended. Permissionless."
-      ],
-      "discriminator": [
-        223,
-        101,
-        185,
-        185,
-        174,
-        103,
-        208,
-        126
-      ],
-      "accounts": [
-        {
-          "name": "caller",
-          "signer": true
-        },
-        {
-          "name": "parent_oath"
-        },
-        {
-          "name": "child_oath",
-          "writable": true
-        },
-        {
-          "name": "delegation_link",
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  100,
-                  101,
-                  108,
-                  101,
-                  103,
-                  97,
-                  116,
-                  105,
-                  111,
-                  110
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "child_oath"
-              }
-            ]
-          }
-        },
-        {
-          "name": "agent",
-          "writable": true,
-          "relations": [
-            "child_oath"
-          ]
-        },
-        {
-          "name": "child_stake_vault",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "child_oath"
-              }
-            ]
-          }
-        },
-        {
-          "name": "system_program",
-          "address": "11111111111111111111111111111111"
-        }
-      ],
-      "args": []
-    },
-    {
       "name": "close_oath",
       "docs": [
-        "Reclaim the rent of a finished oath after its expiry."
+        "Reclaim the rent of an ended oath."
       ],
       "discriminator": [
         182,
@@ -137,32 +48,6 @@
                   117,
                   108,
                   116
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "oath"
-              }
-            ]
-          }
-        },
-        {
-          "name": "delegation_link",
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  100,
-                  101,
-                  108,
-                  101,
-                  103,
-                  97,
-                  116,
-                  105,
-                  111,
-                  110
                 ]
               },
               {
@@ -334,7 +219,7 @@
         {
           "name": "delegator",
           "docs": [
-            "The parent oath's agent, acting as the authorizing delegator of the child oath."
+            "The parent oath's agent, who is the `user` of the new oath."
           ],
           "writable": true,
           "signer": true
@@ -342,7 +227,7 @@
         {
           "name": "sub_agent",
           "docs": [
-            "The sub-agent receiving the narrowed sub-oath and posting its own stake."
+            "Puts up the new oath's stake."
           ],
           "writable": true,
           "signer": true
@@ -350,36 +235,6 @@
         {
           "name": "parent_oath",
           "writable": true
-        },
-        {
-          "name": "parent_delegation",
-          "docs": [
-            "limit cannot be skipped. It is uninitialized when the parent is a root",
-            "oath; read with `load_if_initialized`."
-          ],
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  100,
-                  101,
-                  108,
-                  101,
-                  103,
-                  97,
-                  116,
-                  105,
-                  111,
-                  110
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "parent_oath"
-              }
-            ]
-          }
         },
         {
           "name": "config",
@@ -441,33 +296,6 @@
                   117,
                   108,
                   116
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "child_oath"
-              }
-            ]
-          }
-        },
-        {
-          "name": "delegation_link",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  100,
-                  101,
-                  108,
-                  101,
-                  103,
-                  97,
-                  116,
-                  105,
-                  111,
-                  110
                 ]
               },
               {
@@ -582,24 +410,6 @@
           }
         },
         {
-          "name": "config",
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
-              }
-            ]
-          }
-        },
-        {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
         }
@@ -630,38 +440,16 @@
           ]
         },
         {
-          "name": "oath",
-          "writable": true
+          "name": "agent",
+          "docs": [
+            "Only needed to move the end: the agent's stake waits until then."
+          ],
+          "signer": true,
+          "optional": true
         },
         {
-          "name": "delegation_link",
-          "docs": [
-            "sub-oath is the parent's agent, who must not be able to raise limits",
-            "that came from the parent."
-          ],
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  100,
-                  101,
-                  108,
-                  101,
-                  103,
-                  97,
-                  116,
-                  105,
-                  111,
-                  110
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "oath"
-              }
-            ]
-          }
+          "name": "oath",
+          "writable": true
         }
       ],
       "args": [
@@ -1246,50 +1034,11 @@
       "accounts": [
         {
           "name": "parent_oath",
-          "docs": [
-            "read with `load_if_initialized`."
-          ],
-          "writable": true,
-          "relations": [
-            "delegation_link"
-          ]
+          "writable": true
         },
         {
-          "name": "child_oath"
-        },
-        {
-          "name": "delegation_link",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  100,
-                  101,
-                  108,
-                  101,
-                  103,
-                  97,
-                  116,
-                  105,
-                  111,
-                  110
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "child_oath"
-              }
-            ]
-          }
-        },
-        {
-          "name": "delegator",
-          "writable": true,
-          "relations": [
-            "delegation_link"
-          ]
+          "name": "child_oath",
+          "writable": true
         }
       ],
       "args": []
@@ -1364,9 +1113,6 @@
         },
         {
           "name": "config",
-          "docs": [
-            "bypassed; read with `load_if_initialized`."
-          ],
           "pda": {
             "seeds": [
               {
@@ -1508,19 +1254,6 @@
       ]
     },
     {
-      "name": "DelegationLink",
-      "discriminator": [
-        51,
-        25,
-        139,
-        198,
-        194,
-        4,
-        196,
-        209
-      ]
-    },
-    {
       "name": "Oath",
       "discriminator": [
         222,
@@ -1598,19 +1331,6 @@
         19,
         198,
         194
-      ]
-    },
-    {
-      "name": "DelegationCascadeRevoked",
-      "discriminator": [
-        81,
-        209,
-        183,
-        37,
-        250,
-        248,
-        145,
-        32
       ]
     },
     {
@@ -1902,68 +1622,78 @@
     },
     {
       "code": 6031,
-      "name": "ParentOathStillActive",
-      "msg": "Parent oath is still active and unexpired; cascade revocation not permitted."
-    },
-    {
-      "code": 6032,
-      "name": "InvalidDelegationLink",
-      "msg": "Delegation link does not match the provided parent and child oaths."
-    },
-    {
-      "code": 6033,
       "name": "InvalidReceiptSequence",
       "msg": "Receipt sequence number does not match oath.action_count + 1."
     },
     {
-      "code": 6034,
+      "code": 6032,
       "name": "ClaimWindowOpen",
       "msg": "Stake cannot be returned until the claim window after expiry has passed."
     },
     {
-      "code": 6035,
+      "code": 6033,
       "name": "DelegatedOath",
       "msg": "A delegated oath cannot be extended; its limits come from its parent."
     },
     {
-      "code": 6036,
-      "name": "OathStillReferenced",
-      "msg": "An oath can only be closed after its expiry, and a delegated oath must be settled first."
-    },
-    {
-      "code": 6037,
+      "code": 6034,
       "name": "NotUpgradeAuthority",
       "msg": "Only the program's upgrade authority can initialize the config."
     },
     {
-      "code": 6038,
+      "code": 6035,
       "name": "BrokenDelegationChain",
-      "msg": "The accounts passed do not form a delegation chain above this oath."
+      "msg": "Pass every oath above this one: its parent, then that oath's parent, up to the root."
     },
     {
-      "code": 6039,
+      "code": 6036,
       "name": "WrongPurseOwner",
       "msg": "The purse must be a token account owned by the user who signed the root oath."
     },
     {
-      "code": 6040,
+      "code": 6037,
       "name": "PurseNotApproved",
       "msg": "The user has not approved this oath to spend from the purse."
     },
     {
-      "code": 6041,
+      "code": 6038,
       "name": "ParentOathInactive",
       "msg": "An oath above this one is no longer active."
     },
     {
-      "code": 6042,
+      "code": 6039,
       "name": "InvalidSlashAmount",
       "msg": "Slash amount must be positive and no larger than the stake."
     },
     {
-      "code": 6043,
+      "code": 6040,
       "name": "DelegationStillActive",
       "msg": "The delegated oath is still active, so its budget cannot be settled yet."
+    },
+    {
+      "code": 6041,
+      "name": "ClaimWindowClosed",
+      "msg": "The judge's time to rule on this oath is over."
+    },
+    {
+      "code": 6042,
+      "name": "ExpiryTooFar",
+      "msg": "An oath can last at most 366 days from now."
+    },
+    {
+      "code": 6043,
+      "name": "IdNotCurrent",
+      "msg": "An oath's id must be the current time in milliseconds."
+    },
+    {
+      "code": 6044,
+      "name": "TooSoonToClose",
+      "msg": "Too early. An oath can be closed about an hour after it was made."
+    },
+    {
+      "code": 6045,
+      "name": "AgentIsUser",
+      "msg": "The agent needs a key of its own. The user's key can move the user's money."
     }
   ],
   "types": [
@@ -2149,7 +1879,10 @@
     {
       "name": "AgentProfile",
       "docs": [
-        "On-chain identity and O(1) reputation ledger for an AI agent.",
+        "An agent's public name and how its oaths ended.",
+        "",
+        "Nothing here proves an agent is good: one person can hold both keys of an",
+        "oath and fulfill it. Only the bad counts cost something to get rid of.",
         "",
         "PDA seeds: [\"agent\", agent_pubkey]."
       ],
@@ -2337,72 +2070,6 @@
       }
     },
     {
-      "name": "DelegationCascadeRevoked",
-      "type": {
-        "kind": "struct",
-        "fields": [
-          {
-            "name": "parent_oath",
-            "type": "pubkey"
-          },
-          {
-            "name": "child_oath",
-            "type": "pubkey"
-          },
-          {
-            "name": "caller",
-            "type": "pubkey"
-          },
-          {
-            "name": "returned_to_sub_agent",
-            "type": "u64"
-          }
-        ]
-      }
-    },
-    {
-      "name": "DelegationLink",
-      "docs": [
-        "Cryptographic link between a parent oath and a delegated sub-oath.",
-        "",
-        "PDA seeds: [\"delegation\", child_oath_pubkey].",
-        "Guarantees strict scope narrowing across multi-agent delegation chains."
-      ],
-      "type": {
-        "kind": "struct",
-        "fields": [
-          {
-            "name": "parent_oath",
-            "type": "pubkey"
-          },
-          {
-            "name": "child_oath",
-            "type": "pubkey"
-          },
-          {
-            "name": "delegator",
-            "type": "pubkey"
-          },
-          {
-            "name": "sub_agent",
-            "type": "pubkey"
-          },
-          {
-            "name": "depth",
-            "type": "u8"
-          },
-          {
-            "name": "created_at",
-            "type": "i64"
-          },
-          {
-            "name": "bump",
-            "type": "u8"
-          }
-        ]
-      }
-    },
-    {
       "name": "DelegationSettled",
       "type": {
         "kind": "struct",
@@ -2480,7 +2147,8 @@
         "A signed, scoped, time-bound, stake-backed commitment by an agent.",
         "",
         "PDA seeds: [\"oath\", user_pubkey, agent_pubkey, oath_id (u64 LE)].",
-        "Layout is frozen for backward compatibility with deployed devnet accounts."
+        "Fields are only ever added at the end. Older accounts end in unused zero",
+        "bytes, so they read as if the new field were zero."
       ],
       "type": {
         "kind": "struct",
@@ -2582,6 +2250,35 @@
           {
             "name": "vault_bump",
             "type": "u8"
+          },
+          {
+            "name": "keeper_fee",
+            "docs": [
+              "What whoever settles this oath after expiry earns from the stake. Fixed",
+              "when both sides sign, so raising the fee later changes nothing here."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "parent",
+            "docs": [
+              "The oath this one was carved out of, or zero if a user signed it."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "depth",
+            "docs": [
+              "How many oaths are above this one."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "returned",
+            "docs": [
+              "How much of its unspent budget has gone back to its parent."
+            ],
+            "type": "u64"
           }
         ]
       }
@@ -2916,11 +2613,10 @@
     {
       "name": "ProtocolConfig",
       "docs": [
-        "Singleton protocol configuration PDA.",
+        "The one settings account of this deployment. Its authority names the judge,",
+        "sets the keeper fee and minimum stake for new oaths, and can pause them.",
         "",
-        "PDA seeds: [\"config\"].",
-        "Allows governance to rotate the slash oracle, tune keeper fees,",
-        "enforce a minimum stake, or pause new oath creation."
+        "PDA seeds: [\"config\"]."
       ],
       "type": {
         "kind": "struct",
@@ -2948,6 +2644,14 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "initialized_at",
+            "docs": [
+              "Part of every ruling, so one signed for this deployment is worth nothing",
+              "on another that has the same program address and the same judge."
+            ],
+            "type": "i64"
           }
         ]
       }

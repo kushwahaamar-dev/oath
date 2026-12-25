@@ -30,6 +30,7 @@ export interface OathGuardTransport {
   fetchOath(oathPda: PublicKey): Promise<OathAccountView | null>;
   recordAction(params: {
     oathPda: PublicKey;
+    chain?: readonly OathAccountView[];
     intent: ActionIntent;
   }): Promise<string>;
 }
@@ -52,12 +53,13 @@ export interface GuardedExecutionResult<TOutput> {
 export function withOathGuard<TInput, TOutput>(options: {
   transport: OathGuardTransport;
   oathPda: PublicKey;
+  /** For a sub-oath: every oath above it, from `fetchChain`. */
+  chain?: readonly OathAccountView[];
   extractIntent: (input: TInput) => ActionIntent;
   toolFn: (input: TInput, onChainTx: string) => Promise<TOutput>;
   skipPreflightCheck?: boolean;
 }): (input: TInput) => Promise<GuardedExecutionResult<TOutput>> {
-  const { transport, oathPda, extractIntent, toolFn, skipPreflightCheck } =
-    options;
+  const { transport, oathPda, chain, extractIntent, toolFn } = options;
   return async (input) => {
     let intent: ActionIntent | undefined;
     const violation = (code: OathViolationCode, message: string) =>
@@ -77,7 +79,7 @@ export function withOathGuard<TInput, TOutput>(options: {
       );
     }
 
-    if (!skipPreflightCheck) {
+    if (!options.skipPreflightCheck) {
       const oath = await transport.fetchOath(oathPda);
       if (!oath) {
         throw violation(
@@ -85,13 +87,13 @@ export function withOathGuard<TInput, TOutput>(options: {
           `Oath ${oathPda.toBase58()} does not exist on chain.`,
         );
       }
-      const check = verifyActionScope(oath, intent);
+      const check = verifyActionScope(oath, intent, undefined, chain);
       if (!check.allowed) throw violation(check.code, check.reason);
     }
 
     let signature: string;
     try {
-      signature = await transport.recordAction({ oathPda, intent });
+      signature = await transport.recordAction({ oathPda, chain, intent });
     } catch (err) {
       const message = messageOf(err);
       throw violation(
@@ -113,12 +115,17 @@ const messageOf = (err: unknown) =>
 
 const ERRORS = OATH_IDL.errors.map((e) => ({
   name: (e.name[0]!.toUpperCase() + e.name.slice(1)) as OathErrorCode,
+  code: e.code,
   hex: `custom program error: 0x${e.code.toString(16)}`,
 }));
 
 /** Find the program's error in a failed transaction's message or logs. */
 export function errorCodeIn(text: string): OathErrorCode | undefined {
   return ERRORS.find(
-    (e) => text.includes(`Error Code: ${e.name}.`) || text.includes(e.hex),
+    (e) =>
+      text.includes(`Error Code: ${e.name}.`) ||
+      text.includes(e.hex) ||
+      // How a transaction that failed after it was sent reports the code.
+      text.includes(`"Custom":${e.code}}`),
   )?.name;
 }

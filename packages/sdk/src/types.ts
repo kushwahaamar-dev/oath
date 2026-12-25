@@ -49,6 +49,14 @@ export interface OathAccountView extends OathTerms {
   actionCount: number;
   bump: number;
   vaultBump: number;
+  /** Lamports of stake that whoever settles this oath after expiry earns. */
+  keeperFee: bigint;
+  /** The oath this one was carved out of, or null if a user signed it. */
+  parent: PublicKey | null;
+  /** How many oaths are above this one. */
+  depth: number;
+  /** How much of its unspent budget has gone back to its parent. */
+  returned: bigint;
 }
 
 export interface ProtocolConfigView {
@@ -59,6 +67,8 @@ export interface ProtocolConfigView {
   minStakeLamports: bigint;
   paused: boolean;
   bump: number;
+  /** Unix seconds. Every ruling names it. */
+  initializedAt: number;
 }
 
 export interface AgentProfileView {
@@ -75,17 +85,6 @@ export interface AgentProfileView {
   totalSlashedLamports: bigint;
   totalActionsRecorded: bigint;
   registeredAt: number;
-  bump: number;
-}
-
-export interface DelegationLinkView {
-  pda: PublicKey;
-  parentOath: PublicKey;
-  childOath: PublicKey;
-  delegator: PublicKey;
-  subAgent: PublicKey;
-  depth: number;
-  createdAt: number;
   bump: number;
 }
 

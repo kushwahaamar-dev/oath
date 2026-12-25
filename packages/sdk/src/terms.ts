@@ -6,12 +6,22 @@ import type { ActionType, OathTerms } from "./types.js";
 
 /** "12.50" USDC as the whole number of millionths the chain uses. */
 export function usdc(amount: string | number): bigint {
+  if (typeof amount === "number" && amount * 1e6 > Number.MAX_SAFE_INTEGER) {
+    throw new Error(`${amount} is too large for a number; pass it as a string`);
+  }
   const match = /^(\d+)(?:\.(\d{1,6}))?$/.exec(String(amount));
   if (!match) throw new Error(`Not a USDC amount: ${amount}`);
-  return (
-    BigInt(match[1]!) * 1_000_000n + BigInt((match[2] ?? "").padEnd(6, "0"))
-  );
+  const value =
+    BigInt(match[1]!) * 1_000_000n + BigInt((match[2] ?? "").padEnd(6, "0"));
+  if (value >= 2n ** 64n) throw new Error(`${amount} is too large for a u64`);
+  return value;
 }
+
+/**
+ * An oath's id is the time it is made, in milliseconds. The program refuses one
+ * that is more than an hour off, so that no address is ever used twice.
+ */
+export const newOathId = (): bigint => BigInt(Date.now());
 
 export interface OathTermsInput {
   /** Plain words. Only the hash goes on chain. */
@@ -29,16 +39,8 @@ export interface OathTermsInput {
   websites?: readonly string[];
 }
 
-/** The least an account can hold on Solana, so also the smallest stake. */
-export const MIN_STAKE_LAMPORTS = 890_880n;
-
 /** Turn readable terms into what the program stores. */
 export function oathTerms(input: OathTermsInput): OathTerms {
-  if (input.stakeLamports < MIN_STAKE_LAMPORTS) {
-    throw new Error(
-      `The stake must be at least ${MIN_STAKE_LAMPORTS} lamports`,
-    );
-  }
   const expiry =
     input.expiry ??
     (input.hours === undefined

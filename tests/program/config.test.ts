@@ -49,6 +49,7 @@ describe("protocol settings", () => {
       authority: owner.publicKey,
       oraclePubkey: judge,
       paused: false,
+      initializedAt: w.now,
     });
     await refuses(init(owner), "AlreadyInUse");
   });
@@ -75,12 +76,12 @@ describe("protocol settings", () => {
     const oath = await w.fundedOath({ actionTypes: ["Payment", "Delegate"] });
     const helper = w.wallet();
     await update({ paused: true });
-    await refuses(w.createOath({}, { oathId: 2n }), "ProtocolPaused");
+    await refuses(w.createOath(), "ProtocolPaused");
     const { ix } = await w.client.buildDelegateOathIx({
       delegator: w.agent.publicKey,
       subAgent: helper.publicKey,
       parentOath: oath,
-      oathId: 1n,
+      oathId: w.newId(),
       terms: w.terms({ expiry: w.now + HOUR }),
     });
     await refuses(w.client.send([ix], [w.agent, helper]), "ProtocolPaused");
@@ -109,7 +110,7 @@ describe("protocol settings", () => {
         delegator: w.agent.publicKey,
         subAgent: helper.publicKey,
         parentOath: oath,
-        oathId: 1n,
+        oathId: w.newId(),
         terms: w.terms({ expiry: w.now + HOUR, stakeAmount }),
       });
       return w.client.send([ix], [w.agent, helper]);

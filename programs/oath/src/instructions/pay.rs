@@ -1,12 +1,11 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
 
-use crate::chain::find_root;
+use crate::chain::act;
 use crate::constants::OATH_SEED;
 use crate::errors::OathError;
 use crate::events::PaymentMade;
-use crate::merkle::check_domain;
-use crate::state::{ActionType, Oath};
+use crate::state::{Action, ActionType, Oath};
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
 pub struct PayArgs {
@@ -27,8 +26,8 @@ pub struct PayArgs {
 /// The agent only signs. Its wallet can be empty, because whoever submits the
 /// transaction pays the fee.
 ///
-/// Remaining accounts, for a sub-oath only: (delegation link, parent oath)
-/// pairs from this oath up to its root.
+/// Remaining accounts, for a sub-oath only: every oath above it, from its
+/// parent up to the root.
 #[derive(Accounts)]
 pub struct Pay<'info> {
     pub agent: Signer<'info>,
@@ -53,15 +52,19 @@ pub fn handler<'info>(ctx: Context<'_, '_, 'info, 'info, Pay<'info>>, args: PayA
     let recipient = ctx.accounts.recipient_token.owner;
     let oath = &mut ctx.accounts.oath;
 
-    oath.spent = oath.validate_action_scope(now, ActionType::Payment, recipient, args.amount)?;
-    let domain_hash = check_domain(oath.allowed_domains_hash, &args.domain, &args.merkle_proof)?;
-    oath.action_count = oath
-        .action_count
-        .checked_add(1)
-        .ok_or(OathError::MathOverflow)?;
-
-    let parent = find_root(oath.key(), ctx.remaining_accounts, now)?;
-    let root = parent.as_ref().unwrap_or(oath);
+    let (above, domain_hash) = act(
+        oath,
+        ctx.remaining_accounts,
+        now,
+        &Action {
+            kind: ActionType::Payment,
+            recipient,
+            amount: args.amount,
+            domain: &args.domain,
+            domain_proof: &args.merkle_proof,
+        },
+    )?;
+    let root = above.as_ref().unwrap_or(oath);
     let purse = &ctx.accounts.purse;
     require_keys_eq!(purse.owner, root.user, OathError::WrongPurseOwner);
     require!(

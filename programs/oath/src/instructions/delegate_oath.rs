@@ -1,25 +1,25 @@
 use anchor_lang::prelude::*;
 use anchor_lang::system_program;
 
-use crate::constants::{
-    AGENT_SEED, CONFIG_SEED, DELEGATION_SEED, MAX_DELEGATION_DEPTH, OATH_SEED, VAULT_SEED,
-};
+use crate::chain::find_root;
+use crate::constants::{AGENT_SEED, CONFIG_SEED, MAX_DELEGATION_DEPTH, OATH_SEED, VAULT_SEED};
 use crate::errors::OathError;
 use crate::events::{OathCreated, OathDelegated};
 use crate::instructions::create_oath::CreateOathArgs;
 use crate::merkle::check_domain_subset;
-use crate::state::{
-    bump, load_if_initialized, update_profile, ActionType, DelegationLink, Oath, ProtocolConfig,
-};
+use crate::state::{bump, update_profile, ActionType, Oath, ProtocolConfig};
 
+/// The parent oath's agent gives a sub-agent a narrower oath of its own.
+///
+/// Remaining accounts: every oath above the parent, from its own parent up.
 #[derive(Accounts)]
 #[instruction(args: CreateOathArgs)]
 pub struct DelegateOath<'info> {
-    /// The parent oath's agent, acting as the authorizing delegator of the child oath.
+    /// The parent oath's agent, who is the `user` of the new oath.
     #[account(mut)]
     pub delegator: Signer<'info>,
 
-    /// The sub-agent receiving the narrowed sub-oath and posting its own stake.
+    /// Puts up the new oath's stake.
     #[account(mut)]
     pub sub_agent: Signer<'info>,
 
@@ -28,12 +28,6 @@ pub struct DelegateOath<'info> {
         constraint = parent_oath.agent == delegator.key() @ OathError::UnauthorizedSigner,
     )]
     pub parent_oath: Box<Account<'info, Oath>>,
-
-    /// CHECK: the parent's delegation link PDA, always passed so the depth
-    /// limit cannot be skipped. It is uninitialized when the parent is a root
-    /// oath; read with `load_if_initialized`.
-    #[account(seeds = [DELEGATION_SEED, parent_oath.key().as_ref()], bump)]
-    pub parent_delegation: UncheckedAccount<'info>,
 
     /// CHECK: the config PDA, read with `load_if_initialized`.
     #[account(seeds = [CONFIG_SEED], bump)]
@@ -60,15 +54,6 @@ pub struct DelegateOath<'info> {
     )]
     pub child_stake_vault: SystemAccount<'info>,
 
-    #[account(
-        init,
-        payer = delegator,
-        space = 8 + DelegationLink::INIT_SPACE,
-        seeds = [DELEGATION_SEED, child_oath.key().as_ref()],
-        bump,
-    )]
-    pub delegation_link: Box<Account<'info, DelegationLink>>,
-
     /// CHECK: the sub-agent's profile PDA; updated only if it was registered.
     #[account(mut, seeds = [AGENT_SEED, sub_agent.key().as_ref()], bump)]
     pub agent_profile: UncheckedAccount<'info>,
@@ -78,8 +63,8 @@ pub struct DelegateOath<'info> {
 
 /// `domains_proof` shows that the child's website set is a subtree of the
 /// parent's. It is empty when both commit to the same set.
-pub fn handler(
-    ctx: Context<DelegateOath>,
+pub fn handler<'info>(
+    ctx: Context<'_, '_, 'info, 'info, DelegateOath<'info>>,
     args: CreateOathArgs,
     domains_proof: Vec<[u8; 32]>,
 ) -> Result<()> {
@@ -88,24 +73,17 @@ pub fn handler(
 
     require!(!parent.is_terminal(), OathError::OathNotActive);
     require!(now < parent.expiry, OathError::OathExpired);
+    find_root(parent, ctx.remaining_accounts, now)?;
     require!(
         parent.allowed_action_types.contains(&ActionType::Delegate),
         OathError::UnauthorizedActionType
     );
-
-    if let Some(config) = load_if_initialized::<ProtocolConfig>(&ctx.accounts.config)? {
-        config.check_new_stake(args.stake_amount)?;
-    }
-
-    let depth = match load_if_initialized::<DelegationLink>(&ctx.accounts.parent_delegation)? {
-        Some(link) => link.depth.checked_add(1).ok_or(OathError::MathOverflow)?,
-        None => 1,
-    };
     require!(
-        depth <= MAX_DELEGATION_DEPTH,
+        parent.depth < MAX_DELEGATION_DEPTH,
         OathError::DelegationDepthExceeded
     );
 
+    let keeper_fee = ProtocolConfig::accept_stake(&ctx.accounts.config, args.stake_amount)?;
     args.validate(now)?;
     check_domain_subset(
         args.allowed_domains_hash,
@@ -148,32 +126,26 @@ pub fn handler(
     )?;
 
     let child_key = ctx.accounts.child_oath.key();
-    let child = args.into_oath(
-        ctx.accounts.delegator.key(),
-        ctx.accounts.sub_agent.key(),
-        ctx.accounts.child_stake_vault.key(),
-        now,
-        ctx.bumps.child_oath,
-        ctx.bumps.child_stake_vault,
-    );
-
-    ctx.accounts.delegation_link.set_inner(DelegationLink {
-        parent_oath: parent.key(),
-        child_oath: child_key,
-        delegator: child.user,
-        sub_agent: child.agent,
-        depth,
-        created_at: now,
-        bump: ctx.bumps.delegation_link,
-    });
+    let child = Oath {
+        parent: parent.key(),
+        depth: parent.depth + 1,
+        ..args.into_oath(
+            ctx.accounts.delegator.key(),
+            ctx.accounts.sub_agent.key(),
+            ctx.accounts.child_stake_vault.key(),
+            now,
+            (ctx.bumps.child_oath, ctx.bumps.child_stake_vault),
+            keeper_fee,
+        )
+    };
 
     emit!(OathCreated::new(child_key, &child));
     emit!(OathDelegated {
-        parent_oath: parent.key(),
+        parent_oath: child.parent,
         child_oath: child_key,
         delegator: child.user,
         sub_agent: child.agent,
-        depth,
+        depth: child.depth,
         spend_cap: child.spend_cap,
         expiry: child.expiry,
     });

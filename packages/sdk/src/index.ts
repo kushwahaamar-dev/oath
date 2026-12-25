@@ -10,3 +10,4 @@ export * from "./oracle.js";
 export * from "./guard.js";
 export * from "./x402.js";
 export * from "./client.js";
+export * from "./spend.js";

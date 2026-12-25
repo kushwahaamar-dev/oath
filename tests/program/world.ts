@@ -77,9 +77,16 @@ export class World extends Sandbox {
     };
   }
 
+  private ids = 0n;
+
+  /** This moment on the chain's clock in milliseconds, never the same twice. */
+  newId(): bigint {
+    return BigInt(this.now) * 1000n + this.ids++;
+  }
+
   async createOath(
     over: Terms = {},
-    { user = this.user, agent = this.agent, oathId = 1n } = {},
+    { user = this.user, agent = this.agent, oathId = this.newId() } = {},
   ): Promise<PublicKey> {
     const { ix, oath } = await this.client.buildCreateOathIx({
       user: user.publicKey,
@@ -121,8 +128,9 @@ export class World extends Sandbox {
     amount: bigint,
     over: Partial<Parameters<Sandbox["client"]["buildPayIx"]>[0]> = {},
   ): Promise<TransactionInstruction> {
-    const chain = over.chain ?? (await this.client.fetchChain(oath));
-    const rootPda = chain.at(-1)?.parentOath ?? oath;
+    const chain =
+      over.chain ?? (await this.client.fetchChain(await this.oath(oath)));
+    const rootPda = chain.at(-1)?.oathPda ?? oath;
     const purse = await this.client.fetchPurse(this.user.publicKey, rootPda);
     return this.client.buildPayIx({
       agent: this.agent.publicKey,
@@ -157,7 +165,7 @@ export class World extends Sandbox {
     return oath;
   }
 
-  oathAddress(user: PublicKey, agent: PublicKey, id = 1n): PublicKey {
+  oathAddress(user: PublicKey, agent: PublicKey, id: bigint): PublicKey {
     return deriveOathPda(user, agent, id)[0];
   }
 }
@@ -173,6 +181,7 @@ const OTHER_ERRORS: Record<string, RegExp> = {
   AlreadyInUse: /already in use/,
   TokenInsufficientFunds: /Tokenkeg\S+ failed: custom program error: 0x1\b/,
   TokenOwnerMismatch: /Tokenkeg\S+ failed: custom program error: 0x4\b/,
+  TokenNotEmpty: /Tokenkeg\S+ failed: custom program error: 0xb\b/,
 };
 
 /**

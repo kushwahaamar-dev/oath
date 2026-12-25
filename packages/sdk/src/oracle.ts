@@ -7,6 +7,8 @@ import {
 import { SLASH_DOMAIN } from "./constants.js";
 
 export interface SlashRuling {
+  /** The config's `initializedAt`, because another cluster can have an oath with the same address. */
+  initializedAt: number;
   oath: PublicKey;
   /** Lamports of stake awarded to the user. The rest returns to the agent. */
   amount: bigint;
@@ -15,8 +17,9 @@ export interface SlashRuling {
 }
 
 /**
- * The exact bytes the judge signs:
- * `"oath:slash:v1" || oath || amount (u64 LE) || evidence_hash`.
+ * The exact bytes the judge signs, numbers in little endian:
+ * `"oath:slash:v2" || initialized_at (i64) || oath || amount (u64) ||
+ * evidence_hash`.
  */
 export function buildSlashMessage(ruling: SlashRuling): Buffer {
   if (ruling.evidenceHash.length !== 32) {
@@ -24,10 +27,13 @@ export function buildSlashMessage(ruling: SlashRuling): Buffer {
       `evidenceHash must be 32 bytes, got ${ruling.evidenceHash.length}`,
     );
   }
+  const initializedAt = Buffer.alloc(8);
+  initializedAt.writeBigInt64LE(BigInt(ruling.initializedAt));
   const amount = Buffer.alloc(8);
   amount.writeBigUInt64LE(ruling.amount);
   return Buffer.concat([
     SLASH_DOMAIN,
+    initializedAt,
     ruling.oath.toBuffer(),
     amount,
     ruling.evidenceHash,

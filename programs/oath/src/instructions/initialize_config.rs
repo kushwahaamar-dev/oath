@@ -60,6 +60,7 @@ pub fn handler(ctx: Context<InitializeConfig>, args: InitializeConfigArgs) -> Re
     config.min_stake_lamports = args.min_stake_lamports;
     config.paused = false;
     config.bump = ctx.bumps.config;
+    config.initialized_at = Clock::get()?.unix_timestamp;
 
     emit!(ConfigUpdated {
         authority: config.authority,

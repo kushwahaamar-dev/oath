@@ -144,11 +144,3 @@ pub struct ActionReceiptCreated {
     pub amount: u64,
     pub domain_hash: [u8; 32],
 }
-
-#[event]
-pub struct DelegationCascadeRevoked {
-    pub parent_oath: Pubkey,
-    pub child_oath: Pubkey,
-    pub caller: Pubkey,
-    pub returned_to_sub_agent: u64,
-}

@@ -7,12 +7,11 @@
     "rootDir": "./src",
     "outDir": "./dist"
   },
-  "include": [
-    "src/**/*"
-  ],
+  "include": ["src/**/*"],
   "references": [
     {
       "path": "../sdk"
-    }
+    },
+    { "path": "../sandbox" }
   ]
 }

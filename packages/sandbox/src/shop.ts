@@ -25,7 +25,11 @@ export interface ShopOptions {
   /** Price in the token's smallest unit. */
   price: bigint;
   description: string;
-  /** What the buyer gets. Runs once the payment has been checked. */
+  /**
+   * What the buyer gets. Runs once the payment has been checked, and is sent once
+   * the money has arrived. A payment can still fail in between, so if this costs
+   * you much or cannot be undone, take the money first.
+   */
   serve: (request: Request) => Promise<Response> | Response;
 }
 

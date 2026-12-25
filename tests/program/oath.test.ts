@@ -1,8 +1,18 @@
-import { DomainMerkleTree, type OathTerms, usdc } from "@oath-protocol/sdk";
+import {
+  deriveActionReceiptPda,
+  deriveAgentProfilePda,
+  deriveConfigPda,
+  deriveOathPda,
+  deriveVaultPda,
+  DomainMerkleTree,
+  MAX_OATH_SECS,
+  type OathTerms,
+  usdc,
+} from "@oath-protocol/sdk";
 import { Keypair, type PublicKey } from "@solana/web3.js";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { DAY, refuses, World } from "./world.js";
+import { DAY, HOUR, refuses, World } from "./world.js";
 
 let w: World;
 beforeEach(async () => {
@@ -23,6 +33,9 @@ describe("making an oath", () => {
       status: "Active",
       spent: 0n,
       createdAt: w.now,
+      parent: null,
+      depth: 0,
+      keeperFee: 0n,
     });
   });
 
@@ -30,7 +43,7 @@ describe("making an oath", () => {
     const { ix } = await w.client.buildCreateOathIx({
       user: w.user.publicKey,
       agent: w.agent.publicKey,
-      oathId: 1n,
+      oathId: w.newId(),
       terms: w.terms(),
     });
     for (const signers of [[w.user], [w.agent]]) {
@@ -38,6 +51,16 @@ describe("making an oath", () => {
     }
     await w.client.send([ix], [w.user, w.agent]);
     await refuses(w.client.send([ix], [w.user, w.agent]), "AlreadyInUse");
+  });
+
+  it("needs two different keys, or the agent could spend without it", async () => {
+    const { ix } = await w.client.buildCreateOathIx({
+      user: w.user.publicKey,
+      agent: w.user.publicKey,
+      terms: w.terms(),
+      oathId: w.newId(),
+    });
+    await refuses(w.client.send([ix], [w.user]), "AgentIsUser");
   });
 
   it("refuses terms that make no sense", async () => {
@@ -48,6 +71,7 @@ describe("making an oath", () => {
       [{ perTxCap: 0n }, "InvalidCaps"],
       [{ perTxCap: usdc(20) + 1n }, "InvalidCaps"],
       [{ expiry: w.now }, "ExpiryInPast"],
+      [{ expiry: w.now + MAX_OATH_SECS + 1 }, "ExpiryTooFar"],
       [{ allowedRecipients: [] }, "EmptyAllowlist"],
       [{ allowedActionTypes: [] }, "EmptyAllowlist"],
       [{ allowedRecipients: [w.shop, w.shop] }, "DuplicateAllowlistEntry"],
@@ -76,30 +100,31 @@ describe("raising limits", () => {
   });
   type Change = Omit<
     Parameters<World["client"]["buildExtendOathIx"]>[0],
-    "user" | "oath"
+    "user" | "agent" | "oath"
   >;
-  const extend = async (change: Change, by = w.user) =>
+  const extend = async (change: Change, by = w.user, agent?: Keypair) =>
     w.client.send(
       [
         await w.client.buildExtendOathIx({
           user: by.publicKey,
+          agent: agent?.publicKey,
           oath,
           ...change,
         }),
       ],
-      [by],
+      agent ? [by, agent] : [by],
     );
+  const move = (newExpiry: number, agent?: Keypair) =>
+    extend({ newExpiry }, w.user, agent);
 
   it("is the user's choice, and takes effect at once", async () => {
     const second = Keypair.generate().publicKey;
     await extend({
-      newExpiry: w.now + 2 * DAY,
       newSpendCap: usdc(30),
       newPerTxCap: usdc(10),
       additionalRecipients: [second],
     });
     expect(await w.oath(oath)).toMatchObject({
-      expiry: w.now + 2 * DAY,
       spendCap: usdc(30),
       perTxCap: usdc(10),
       allowedRecipients: [w.shop, second],
@@ -111,15 +136,23 @@ describe("raising limits", () => {
     );
   });
 
+  it("needs the agent to move the end, because its stake waits", async () => {
+    await refuses(move(w.now + 2 * DAY), "UnauthorizedSigner");
+    await refuses(move(w.now + 2 * DAY, w.wallet()), "UnauthorizedSigner");
+    await move(w.now + MAX_OATH_SECS, w.agent);
+    expect((await w.oath(oath)).expiry).toBe(w.now + MAX_OATH_SECS);
+    await refuses(move(w.now + MAX_OATH_SECS + 1, w.agent), "ExpiryTooFar");
+  });
+
   it("never lowers them, and never on a finished oath", async () => {
     for (const change of [
       {},
-      { newExpiry: w.now + DAY },
       { newSpendCap: usdc(20) - 1n },
       { additionalRecipients: [w.shop] },
     ]) {
       await refuses(extend(change), "InvalidExtension");
     }
+    await refuses(move(w.now + DAY, w.agent), "InvalidExtension");
     for (const newPerTxCap of [usdc(5) - 1n, usdc(20) + 1n]) {
       await refuses(extend({ newPerTxCap }), "InvalidCaps");
     }
@@ -134,7 +167,7 @@ describe("raising limits", () => {
 
   it("cannot bring an expired oath back", async () => {
     w.advance(DAY);
-    await refuses(extend({ newExpiry: w.now + DAY }), "OathExpired");
+    await refuses(move(w.now + DAY, w.agent), "OathExpired");
   });
 });
 
@@ -221,15 +254,18 @@ describe("clearing away a finished oath", () => {
       [by],
     );
 
-  it("waits for its end and its expiry, then returns the rent", async () => {
-    const oath = await w.createOath();
+  it("returns the rent, and no other oath can ever have its address", async () => {
+    const oathId = w.newId();
+    const oath = await w.createOath({}, { oathId });
     await refuses(close(oath), "OathNotTerminal");
     await w.client.send(
       [await w.client.buildRevokeOathIx(await w.oath(oath))],
       [w.user],
     );
-    await refuses(close(oath), "OathStillReferenced");
-    w.advance(DAY);
+    // As long as the id would still pass for the current time, it stays.
+    w.advance(HOUR);
+    await refuses(close(oath), "TooSoonToClose");
+    w.advance(1);
     await refuses(close(oath, w.agent), "UnauthorizedSigner");
     const before = await w.connection.getBalance(w.user.publicKey);
     await close(oath);
@@ -237,6 +273,9 @@ describe("clearing away a finished oath", () => {
       before,
     );
     expect(await w.client.fetchOath(oath)).toBeNull();
+    await refuses(w.createOath({}, { oathId }), "IdNotCurrent");
+    const early = BigInt(w.now + HOUR + 1) * 1000n;
+    await refuses(w.createOath({}, { oathId: early }), "IdNotCurrent");
   });
 
   it("is not blocked by someone sending coins to its vault", async () => {
@@ -244,7 +283,7 @@ describe("clearing away a finished oath", () => {
     const view = await w.oath(oath);
     await w.client.send([await w.client.buildRevokeOathIx(view)], [w.user]);
     w.svm.airdrop(view.stakeVault, 5_000_000n);
-    w.advance(DAY);
+    w.advance(HOUR + 1);
     await close(oath);
     expect(await w.connection.getBalance(view.stakeVault)).toBe(0);
   });
@@ -274,5 +313,56 @@ describe("an agent's public name", () => {
     await refuses(register(w.bank, "Impostor"), "UnauthorizedSigner");
     await refuses(register(w.user, "x".repeat(65)), "AgentNameTooLong");
     await refuses(register(w.user, "x", "x".repeat(129)), "MetadataUriTooLong");
+  });
+});
+
+describe("coins a stranger sends to an address before its account exists", () => {
+  it("stop nothing", async () => {
+    const least = w.svm.minimumBalanceForRentExemption(0n);
+    const agent = w.agent.publicKey;
+    const oathId = w.newId();
+    const oath = deriveOathPda(w.user.publicKey, agent, oathId)[0];
+    const [vault] = deriveVaultPda(oath);
+    for (const address of [
+      deriveConfigPda()[0],
+      deriveAgentProfilePda(agent)[0],
+      oath,
+      vault,
+      deriveActionReceiptPda(oath, 1)[0],
+    ]) {
+      w.svm.airdrop(address, least);
+    }
+
+    w.setUpgradeAuthority(w.bank.publicKey);
+    const configure = await w.client.buildInitializeConfigIx({
+      authority: w.bank.publicKey,
+      judge: w.bank.publicKey,
+      keeperFeeLamports: 0n,
+      minStakeLamports: 0n,
+    });
+    const register = await w.client.buildRegisterAgentIx({
+      authority: agent,
+      agent,
+      name: "Shopper",
+    });
+    await w.client.send([configure, register], [w.bank, w.agent]);
+    await w.createOath({}, { oathId });
+    const { ix } = await w.client.buildRecordActionWithReceiptIx({
+      agent,
+      oath,
+      expectedSeq: 1,
+      actionType: "Payment",
+      recipient: w.shop,
+      amount: 1n,
+    });
+    await w.client.send([ix], [w.agent]);
+
+    // The coins in the vault go to the agent with its stake.
+    const before = await w.connection.getBalance(agent);
+    const revoke = await w.client.buildRevokeOathIx(await w.oath(oath));
+    await w.client.send([revoke], [w.user]);
+    expect((await w.connection.getBalance(agent)) - before).toBe(
+      10_000_000 + Number(least),
+    );
   });
 });

@@ -1,5 +1,5 @@
 import { DomainMerkleTree, type OathTerms, usdc } from "@oath-protocol/sdk";
-import { Keypair, type PublicKey } from "@solana/web3.js";
+import { type Keypair, type PublicKey, SystemProgram } from "@solana/web3.js";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { DAY, HOUR, refuses, World } from "./world.js";
@@ -20,7 +20,6 @@ async function delegate(
     parent = root,
     from = w.agent,
     to = helper,
-    oathId = 1n,
     proof = [] as Uint8Array[],
   } = {},
 ): Promise<PublicKey> {
@@ -28,7 +27,8 @@ async function delegate(
     delegator: from.publicKey,
     subAgent: to.publicKey,
     parentOath: parent,
-    oathId,
+    chain: await w.client.fetchChain(await w.oath(parent)),
+    oathId: w.newId(),
     terms: w.terms({
       spendCap: usdc(8),
       perTxCap: usdc(2),
@@ -42,10 +42,11 @@ async function delegate(
   return oath;
 }
 
-const settle = async (child: PublicKey) => {
-  const link = (await w.client.fetchDelegationLink(child))!;
-  await w.client.send([await w.client.buildSettleDelegationIx(link)], [w.bank]);
-};
+const settle = async (child: PublicKey) =>
+  w.client.send(
+    [await w.client.buildSettleDelegationIx(await w.oath(child))],
+    [w.bank],
+  );
 const revoke = async (oath: PublicKey, by: Keypair) =>
   w.client.send([await w.client.buildRevokeOathIx(await w.oath(oath))], [by]);
 
@@ -83,7 +84,7 @@ describe("a sub-agent", () => {
   });
 
   it("can only be hired if the person above agreed to it", async () => {
-    const alone = await w.createOath({}, { oathId: 2n });
+    const alone = await w.createOath();
     const justPay = { allowedActionTypes: ["Payment" as const] };
     await refuses(
       delegate(justPay, { parent: alone }),
@@ -149,11 +150,61 @@ describe("a sub-agent", () => {
       "ParentOathInactive",
     );
     await w.pay(root, usdc(1));
+  });
+
+  it("can do nothing at all once the user has ended the root", async () => {
+    const allowedActionTypes: OathTerms["allowedActionTypes"] = [
+      "Payment",
+      "Delegate",
+      "ApiCall",
+    ];
+    root = await w.fundedOath({ allowedActionTypes });
+    const child = await delegate({ allowedActionTypes });
+    const chain = await w.client.fetchChain(await w.oath(child));
+    const call = {
+      agent: helper.publicKey,
+      oath: child,
+      chain,
+      actionType: "ApiCall" as const,
+      recipient: w.shop,
+      amount: 0n,
+    };
+    const receipt = await w.client.buildRecordActionWithReceiptIx({
+      ...call,
+      expectedSeq: 1,
+    });
     await revoke(root, w.user);
+    for (const ix of [
+      await w.client.buildRecordActionIx(call),
+      receipt.ix,
+      await w.payIx(child, usdc(1), { agent: helper.publicKey }),
+    ]) {
+      await refuses(w.client.send([ix], [helper]), "ParentOathInactive");
+    }
     await refuses(
-      w.pay(grandchild, usdc(1), { signer: grandchildAgent }),
+      delegate(
+        { spendCap: usdc(1), perTxCap: usdc(1) },
+        { parent: child, from: helper, to: w.wallet() },
+      ),
       "ParentOathInactive",
     );
+  });
+
+  it("can do nothing once an oath above it is closed and gone", async () => {
+    const child = await delegate({ expiry: w.now + 2 * HOUR });
+    const pay = await w.payIx(child, usdc(1), { agent: helper.publicKey });
+    await revoke(root, w.user);
+    w.advance(HOUR + 1);
+    await w.client.send(
+      [
+        await w.client.buildCloseOathIx({
+          oathPda: root,
+          user: w.user.publicKey,
+        }),
+      ],
+      [w.user],
+    );
+    await refuses(w.client.send([pay], [helper]), "ParentOathInactive");
   });
 });
 
@@ -161,25 +212,25 @@ describe("websites can only narrow", () => {
   const sites = ["a.com", "b.com", "c.com", "d.com", "e.com"];
   const tree = new DomainMerkleTree(sites);
   beforeEach(async () => {
-    root = await w.createOath(
-      { websites: sites, actionTypes: ["Payment", "Delegate"] },
-      { oathId: 2n },
-    );
+    root = await w.createOath({
+      websites: sites,
+      actionTypes: ["Payment", "Delegate"],
+    });
     await w.fund(root, usdc(20));
   });
 
   it("to the same list, one website, or one branch", async () => {
-    for (const [i, some] of [
+    for (const some of [
       sites,
       ["c.com"],
       ["e.com"],
       ["a.com", "b.com"],
       sites.slice(0, 4),
-    ].entries()) {
+    ]) {
       const { root: hash, proof } = tree.narrow(some);
       const child = await delegate(
         { allowedDomainsHash: hash, spendCap: usdc(2) },
-        { oathId: BigInt(i + 10), proof },
+        { proof },
       );
       const domain = some[0]!;
       const merkleProof = new DomainMerkleTree(some).getProof(domain);
@@ -214,27 +265,31 @@ describe("a sub-agent cannot fake its way to the purse", () => {
       { parent: child, from: helper, to: last },
     );
     const purse = (await w.client.fetchPurse(w.user.publicKey, root))!.address;
-    const chain = await w.client.fetchChain(grandchild);
-    const pay = (links: typeof chain) =>
-      w.pay(grandchild, usdc(1), { signer: last, purse, chain: links });
+    const chain = await w.client.fetchChain(await w.oath(grandchild));
+    const [parent, top] = chain as [(typeof chain)[0], (typeof chain)[0]];
+    const pay = (...above: Pick<typeof parent, "oathPda">[]) =>
+      w.pay(grandchild, usdc(1), {
+        signer: last,
+        purse,
+        chain: above as typeof chain,
+      });
 
-    await refuses(pay([]), "WrongPurseOwner");
-    await refuses(pay([chain[0]!]), "WrongPurseOwner");
-    await refuses(pay([chain[1]!]), "BrokenDelegationChain");
-    await refuses(pay([chain[1]!, chain[0]!]), "BrokenDelegationChain");
+    for (const wrong of [
+      [],
+      [parent],
+      [top],
+      [top, parent],
+      [parent, top, top],
+      [{ oathPda: purse }, top],
+    ]) {
+      await refuses(pay(...wrong), "BrokenDelegationChain");
+    }
+    // A root oath has "no parent", which is stored as the system program's address.
     await refuses(
-      pay([{ ...chain[0]!, parentOath: root }]),
-      "BrokenDelegationChain",
+      pay(parent, top, { oathPda: SystemProgram.programId }),
+      "ParentOathInactive",
     );
-    await refuses(
-      pay([{ ...chain[0]!, pda: root }, chain[1]!]),
-      "AccountDiscriminatorMismatch",
-    );
-    await refuses(
-      pay([{ ...chain[0]!, pda: purse }, chain[1]!]),
-      "AccountOwnedByWrongProgram",
-    );
-    await pay(chain);
+    await pay(...chain);
   });
 
   it("with an oath two thieves made for themselves", async () => {
@@ -247,48 +302,10 @@ describe("a sub-agent cannot fake its way to the purse", () => {
     const steal = { signer: runner, recipient: w.thief, purse };
     await refuses(w.pay(theirs, usdc(5), steal), "WrongPurseOwner");
 
-    const child = await delegate();
-    const chain = await w.client.fetchChain(child);
+    const chain = await w.client.fetchChain(await w.oath(await delegate()));
     await refuses(
       w.pay(theirs, usdc(5), { ...steal, chain }),
       "BrokenDelegationChain",
-    );
-  });
-
-  it("by closing a finished sub-oath and making a bigger one at the same address", async () => {
-    const child = await delegate();
-    const chain = await w.client.fetchChain(child);
-    const purse = (await w.client.fetchPurse(w.user.publicKey, root))!.address;
-    const close = async () =>
-      w.client.send(
-        [
-          await w.client.buildCloseOathIx({
-            oathPda: child,
-            user: w.agent.publicKey,
-          }),
-        ],
-        [w.agent],
-      );
-    await revoke(child, w.agent);
-    await refuses(close(), "OathStillReferenced");
-    w.advance(HOUR);
-    await refuses(close(), "OathStillReferenced");
-    await settle(child);
-    await close();
-
-    const again = await w.createOath(
-      { recipients: [w.thief], spendCap: usdc(1000), perTxCap: usdc(1000) },
-      { user: w.agent, agent: helper },
-    );
-    expect(again.equals(child)).toBe(true);
-    const steal = { signer: helper, recipient: w.thief, purse };
-    await refuses(
-      w.pay(again, usdc(5), { ...steal, chain }),
-      "AccountNotInitialized",
-    );
-    await refuses(
-      w.pay(again, usdc(5), { ...steal, chain: [] }),
-      "WrongPurseOwner",
     );
   });
 });
@@ -298,61 +315,81 @@ describe("unspent budget", () => {
     const child = await delegate();
     await w.pay(child, usdc(2), { signer: helper });
     await refuses(settle(child), "DelegationStillActive");
-    const link = (await w.client.fetchDelegationLink(child))!;
     w.advance(HOUR);
     await settle(child);
+    await settle(child);
     expect((await w.oath(root)).spent).toBe(usdc(2));
-    await refuses(
-      w.client.send([await w.client.buildSettleDelegationIx(link)], [w.bank]),
-      "AccountNotInitialized",
-    );
     for (let i = 0; i < 3; i++) await w.pay(root, usdc(5));
     await w.pay(root, usdc(3));
     await refuses(w.pay(root, 1n), "SpendCapExceeded");
     expect(await w.dollars(w.shop)).toBe(usdc(20));
   });
 
-  it("is not credited to a new oath that reused the parent's address", async () => {
-    const child = await delegate();
-    await revoke(root, w.user);
-    w.advance(DAY);
-    await w.client.send(
-      [
-        await w.client.buildCloseOathIx({
-          oathPda: root,
-          user: w.user.publicKey,
-        }),
-      ],
-      [w.user],
+  it("all comes back, whoever settles first", async () => {
+    const last = w.wallet();
+    const child = await delegate({ spendCap: usdc(10) });
+    const grandchild = await delegate(
+      { spendCap: usdc(8) },
+      { parent: child, from: helper, to: last },
     );
-    await w.createOath();
+    await w.pay(grandchild, usdc(1), { signer: last });
+    w.advance(HOUR);
+    // A stranger settles from the top, before the rest has come up from below.
+    await settle(child);
+    expect((await w.oath(root)).spent).toBe(usdc(8));
+    await settle(grandchild);
+    await settle(child);
+    expect((await w.oath(root)).spent).toBe(usdc(1));
+  });
+
+  it("comes back early when the sub-oath in between is revoked", async () => {
+    const child = await delegate();
+    const grandchild = await delegate(
+      { spendCap: usdc(4) },
+      { parent: child, from: helper, to: w.wallet() },
+    );
+    await revoke(child, w.agent);
+    await settle(grandchild);
     await settle(child);
     expect((await w.oath(root)).spent).toBe(0n);
-    expect(await w.client.fetchDelegationLink(child)).toBeNull();
+  });
+
+  it("can only go to the oath it came from", async () => {
+    const child = await w.oath(await delegate());
+    const other = await w.createOath();
+    w.advance(HOUR);
+    await refuses(
+      w.client.send(
+        [await w.client.buildSettleDelegationIx({ ...child, parent: other })],
+        [w.bank],
+      ),
+      "BrokenDelegationChain",
+    );
   });
 });
 
-describe("cleaning up after a parent has ended", () => {
-  it("anyone can revoke the sub-oath, and its stake goes home", async () => {
+describe("a sub-agent's stake", () => {
+  it("waits for the judge like any other, even after the oath above has ended", async () => {
     const child = await delegate();
-    const link = (await w.client.fetchDelegationLink(child))!;
-    const cascade = async () =>
+    await revoke(root, w.user);
+    const expire = async () =>
       w.client.send(
         [
-          await w.client.buildCascadeRevokeDelegatedIx({
-            ...link,
-            caller: w.bank.publicKey,
+          await w.client.buildExpireOathIx({
+            ...(await w.oath(child)),
+            keeper: w.bank.publicKey,
           }),
         ],
         [w.bank],
       );
-    await refuses(cascade(), "ParentOathStillActive");
-    await revoke(root, w.user);
+    await refuses(expire(), "OathNotExpired");
+    w.advance(HOUR);
+    await refuses(expire(), "ClaimWindowOpen");
+    w.advance(DAY);
     const before = await w.connection.getBalance(helper.publicKey);
-    await cascade();
+    await expire();
     expect((await w.connection.getBalance(helper.publicKey)) - before).toBe(
       10_000_000,
     );
-    expect((await w.oath(child)).status).toBe("Revoked");
   });
 });

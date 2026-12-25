@@ -102,11 +102,18 @@ export class OathPaymentScheme {
         "The shop did not say who pays the network fee (extra.feePayer)",
       );
     }
+    if (feePayer === agent.publicKey.toBase58()) {
+      throw new Error("The shop asked the agent to pay the network fee");
+    }
 
-    const [oath, chain] = await Promise.all([
-      client.fetchOath(oathPda),
-      client.fetchChain(oathPda),
-    ]);
+    const oath = await client.fetchOath(oathPda);
+    const chain = oath ? await client.fetchChain(oath) : [];
+    // BigInt() would also read "0x10" and " 5 ", which no other x402 code does.
+    if (!/^\d+$/.test(requirements.amount)) {
+      throw new Error(
+        `The shop's amount is not a whole number: ${requirements.amount}`,
+      );
+    }
     const payment = {
       actionType: "Payment" as const,
       recipient: new PublicKey(requirements.payTo),
@@ -118,7 +125,7 @@ export class OathPaymentScheme {
           : undefined,
     };
     const check = oath
-      ? verifyActionScope(oath, payment)
+      ? verifyActionScope(oath, payment, undefined, chain)
       : ({
           allowed: false,
           code: "OathNotActive",
@@ -137,9 +144,8 @@ export class OathPaymentScheme {
       });
     }
 
-    const rootPda = chain.at(-1)?.parentOath ?? oathPda;
-    const root = chain.length ? await client.fetchOath(rootPda) : oath;
-    const purse = root && (await client.fetchPurse(root.user, rootPda));
+    const root = chain.at(-1) ?? oath;
+    const purse = await client.fetchPurse(root.user, root.oathPda);
     if (!purse) throw new Error("This oath has no purse to pay from");
     if (purse.mint.toBase58() !== requirements.asset) {
       throw new Error(
@@ -222,7 +228,20 @@ export function createOathFetch(
       "payment-signature",
       encode({ x402Version, resource: required.resource, accepted, payload }),
     );
-    return send(request);
+
+    // Send the payment only to the site that asked for it, and follow no
+    // redirect: a redirect would carry the signed payment to another host.
+    const paid = new Request(first.url || request.url, request);
+    const response = await send(new Request(paid, { redirect: "manual" }));
+    if (
+      response.type === "opaqueredirect" ||
+      (response.status >= 300 && response.status < 400)
+    ) {
+      throw new Error(
+        `${site} redirected the paid request; nothing was followed`,
+      );
+    }
+    return response;
   };
 }
 

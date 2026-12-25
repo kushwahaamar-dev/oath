@@ -1,16 +1,13 @@
 use anchor_lang::prelude::*;
 
-use crate::constants::{DELEGATION_SEED, VAULT_SEED};
+use crate::constants::VAULT_SEED;
 use crate::errors::OathError;
 use crate::events::OathClosed;
-use crate::state::{load_if_initialized, DelegationLink, Oath};
+use crate::state::Oath;
 use crate::vault;
 
-/// Reclaim the rent of a finished oath.
-///
-/// The address could be used again by a new oath with the same id, so nothing
-/// that still works may point at it. After expiry every sub-oath below it has
-/// expired too, and a sub-oath must be settled first, which closes its link.
+/// Reclaim the rent of an ended oath. Settle a sub-oath first, or its parent
+/// never gets back the budget it did not spend.
 #[derive(Accounts)]
 pub struct CloseOath<'info> {
     #[account(mut)]
@@ -30,10 +27,6 @@ pub struct CloseOath<'info> {
     )]
     pub stake_vault: SystemAccount<'info>,
 
-    /// CHECK: this oath's delegation link PDA; must be closed.
-    #[account(seeds = [DELEGATION_SEED, oath.key().as_ref()], bump)]
-    pub delegation_link: UncheckedAccount<'info>,
-
     pub system_program: Program<'info, System>,
 }
 
@@ -41,9 +34,8 @@ pub fn handler(ctx: Context<CloseOath>) -> Result<()> {
     let oath = &ctx.accounts.oath;
     require!(oath.is_terminal(), OathError::OathNotTerminal);
     require!(
-        Clock::get()?.unix_timestamp >= oath.expiry
-            && load_if_initialized::<DelegationLink>(&ctx.accounts.delegation_link)?.is_none(),
-        OathError::OathStillReferenced
+        !Oath::id_is_current(oath.oath_id, Clock::get()?.unix_timestamp),
+        OathError::TooSoonToClose
     );
 
     // A stake its agent could not take, or coins a stranger sent.

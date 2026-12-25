@@ -1,10 +1,10 @@
 use anchor_lang::prelude::*;
 
+use crate::chain::act;
 use crate::constants::RECEIPT_SEED;
 use crate::errors::OathError;
 use crate::events::ActionReceiptCreated;
-use crate::merkle::check_domain;
-use crate::state::{ActionReceipt, ActionType, Oath};
+use crate::state::{Action, ActionReceipt, ActionType, Oath};
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
 pub struct RecordActionWithReceiptArgs {
@@ -16,6 +16,8 @@ pub struct RecordActionWithReceiptArgs {
     pub merkle_proof: Vec<[u8; 32]>,
 }
 
+/// `record_action`, with the result in an account other programs can read.
+/// Takes the same remaining accounts.
 #[derive(Accounts)]
 #[instruction(args: RecordActionWithReceiptArgs)]
 pub struct RecordActionWithReceipt<'info> {
@@ -44,49 +46,49 @@ pub struct RecordActionWithReceipt<'info> {
     pub system_program: Program<'info, System>,
 }
 
-pub fn handler(
-    ctx: Context<RecordActionWithReceipt>,
+pub fn handler<'info>(
+    ctx: Context<'_, '_, 'info, 'info, RecordActionWithReceipt<'info>>,
     args: RecordActionWithReceiptArgs,
 ) -> Result<()> {
     let oath = &mut ctx.accounts.oath;
     let now = Clock::get()?.unix_timestamp;
-
-    let new_spent =
-        oath.validate_action_scope(now, args.action_type, args.recipient, args.amount)?;
-
-    let next_seq = oath
-        .action_count
-        .checked_add(1)
-        .ok_or(OathError::MathOverflow)?;
+    let (_, domain_hash) = act(
+        oath,
+        ctx.remaining_accounts,
+        now,
+        &Action {
+            kind: args.action_type,
+            recipient: args.recipient,
+            amount: args.amount,
+            domain: &args.domain,
+            domain_proof: &args.merkle_proof,
+        },
+    )?;
     require!(
-        args.expected_seq == next_seq,
+        args.expected_seq == oath.action_count,
         OathError::InvalidReceiptSequence
     );
 
-    let leaf = check_domain(oath.allowed_domains_hash, &args.domain, &args.merkle_proof)?;
-
-    oath.spent = new_spent;
-    oath.action_count = next_seq;
-
-    let receipt = &mut ctx.accounts.receipt;
-    receipt.oath = oath.key();
-    receipt.seq = next_seq;
-    receipt.action_type = args.action_type;
-    receipt.recipient = args.recipient;
-    receipt.amount = args.amount;
-    receipt.domain_hash = leaf;
-    receipt.recorded_at = now;
-    receipt.bump = ctx.bumps.receipt;
-
-    emit!(ActionReceiptCreated {
-        receipt: receipt.key(),
+    let receipt = ActionReceipt {
         oath: oath.key(),
-        seq: next_seq,
+        seq: oath.action_count,
         action_type: args.action_type,
         recipient: args.recipient,
         amount: args.amount,
-        domain_hash: leaf,
+        domain_hash,
+        recorded_at: now,
+        bump: ctx.bumps.receipt,
+    };
+    emit!(ActionReceiptCreated {
+        receipt: ctx.accounts.receipt.key(),
+        oath: receipt.oath,
+        seq: receipt.seq,
+        action_type: receipt.action_type,
+        recipient: receipt.recipient,
+        amount: receipt.amount,
+        domain_hash,
     });
+    ctx.accounts.receipt.set_inner(receipt);
 
     Ok(())
 }

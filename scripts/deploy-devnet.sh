@@ -1,42 +1,31 @@
 #!/usr/bin/env bash
-# Deploy the Oath program to Solana devnet.
+# Put the program from packages/sandbox/program on devnet, check that the chain
+# holds exactly those bytes, then use everything in it once.
 #
-# Prereqs:
-#   - ~4 SOL on the deployer keypair (keys/deployer.json).
-#     The public devnet faucet is aggressively rate-limited; get
-#     devnet SOL from https://faucet.solana.com (web UI, 1–2 SOL per
-#     request) or any Helius/QuickNode devnet faucet with an API key.
-#   - Anchor 0.31.1 and Agave CLI ≥ 1.18 on PATH.
+# keys/deployer.json is the upgrade authority. It needs about 4 SOL, and most of
+# that comes back when the upload is finished.
 #
-# After a successful deploy, this script prints the program ID so you
-# can drop it into `web/.env.local` as NEXT_PUBLIC_OATH_PROGRAM_ID.
-
+#   ./scripts/deploy-devnet.sh [rpc url] [keys folder]
 set -euo pipefail
-
+rpc=${1:-https://api.devnet.solana.com}
+keys=$(cd "${2:-$(dirname "$0")/../keys}" && pwd)
 cd "$(dirname "$0")/.."
+program=2Uvqbnt6kiaB7Y3AHhtS2FLWRFrJweRebtErSQE2kPmy
+binary=packages/sandbox/program/oath.so
 
-DEPLOYER="keys/deployer.json"
+solana program deploy "$binary" --program-id "$program" --url "$rpc" \
+  --keypair "$keys/deployer.json" --upgrade-authority "$keys/deployer.json"
 
-if [[ ! -f "$DEPLOYER" ]]; then
-  echo "Missing $DEPLOYER — run solana-keygen new --outfile $DEPLOYER" >&2
+deployed=$(mktemp)
+trap 'rm -f "$deployed"' EXIT
+solana program dump "$program" "$deployed" --url "$rpc" >/dev/null
+# The account can be longer than the program. The rest is zeros.
+size=$(wc -c <"$binary")
+cmp <(head -c "$size" "$deployed") "$binary"
+if tail -c "+$((size + 1))" "$deployed" | tr -d '\0' | grep -q .; then
+  echo "The chain holds more than this program" >&2
   exit 1
 fi
+echo "The chain runs $(shasum -a 256 "$binary" | cut -c1-64)"
 
-BALANCE=$(solana balance --url devnet --keypair "$DEPLOYER" | awk '{print $1}')
-REQUIRED=4.0
-if awk "BEGIN {exit !($BALANCE < $REQUIRED)}"; then
-  echo "Deployer balance $BALANCE SOL is below required $REQUIRED SOL." >&2
-  echo "Fund $(solana-keygen pubkey $DEPLOYER) from https://faucet.solana.com" >&2
-  exit 1
-fi
-
-anchor build
-anchor deploy \
-  --provider.cluster devnet \
-  --provider.wallet "$DEPLOYER"
-
-PROGRAM_ID=$(solana address -k target/deploy/oath-keypair.json)
-echo ""
-echo "Deployed.  Program ID: $PROGRAM_ID"
-echo "Update web/.env.local:"
-echo "  NEXT_PUBLIC_OATH_PROGRAM_ID=$PROGRAM_ID"
+node scripts/prove.ts --rpc "$rpc" --keys "$keys" --out docs/devnet.md

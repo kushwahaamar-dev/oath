@@ -67,13 +67,16 @@ pub mod oath {
 
     /// Declare an action the chain cannot perform, such as an API call. Moves
     /// no money. Reverts if the oath does not allow it.
-    pub fn record_action(ctx: Context<RecordAction>, args: RecordActionArgs) -> Result<()> {
+    pub fn record_action<'info>(
+        ctx: Context<'_, '_, 'info, 'info, RecordAction<'info>>,
+        args: RecordActionArgs,
+    ) -> Result<()> {
         instructions::record_action::handler(ctx, args)
     }
 
     /// `record_action` plus an `ActionReceipt` account other programs can read.
-    pub fn record_action_with_receipt(
-        ctx: Context<RecordActionWithReceipt>,
+    pub fn record_action_with_receipt<'info>(
+        ctx: Context<'_, '_, 'info, 'info, RecordActionWithReceipt<'info>>,
         args: RecordActionWithReceiptArgs,
     ) -> Result<()> {
         instructions::record_action_with_receipt::handler(ctx, args)
@@ -85,8 +88,8 @@ pub mod oath {
     }
 
     /// Give a sub-agent a narrower oath, with its budget taken from this one.
-    pub fn delegate_oath(
-        ctx: Context<DelegateOath>,
+    pub fn delegate_oath<'info>(
+        ctx: Context<'_, '_, 'info, 'info, DelegateOath<'info>>,
         args: CreateOathArgs,
         domains_proof: Vec<[u8; 32]>,
     ) -> Result<()> {
@@ -96,11 +99,6 @@ pub mod oath {
     /// Return a finished sub-oath's unspent budget to its parent. Permissionless.
     pub fn settle_delegation(ctx: Context<SettleDelegation>) -> Result<()> {
         instructions::settle_delegation::handler(ctx)
-    }
-
-    /// Mark a sub-oath revoked once its parent has ended. Permissionless.
-    pub fn cascade_revoke_delegated(ctx: Context<CascadeRevokeDelegated>) -> Result<()> {
-        instructions::cascade_revoke_delegated::handler(ctx)
     }
 
     /// The user ends the oath now. The stake returns to the agent.
@@ -124,7 +122,7 @@ pub mod oath {
         instructions::expire_oath::handler(ctx)
     }
 
-    /// Reclaim the rent of a finished oath after its expiry.
+    /// Reclaim the rent of an ended oath.
     pub fn close_oath(ctx: Context<CloseOath>) -> Result<()> {
         instructions::close_oath::handler(ctx)
     }

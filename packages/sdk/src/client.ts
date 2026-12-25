@@ -17,8 +17,9 @@ import {
   type TransactionInstruction,
 } from "@solana/web3.js";
 import BN from "bn.js";
+import bs58 from "bs58";
 
-import { DEFAULT_PROGRAM_ID } from "./constants.js";
+import { DEFAULT_PROGRAM_ID, MAX_DELEGATION_DEPTH } from "./constants.js";
 import type { OathGuardTransport } from "./guard.js";
 import { OATH_IDL, type OathIdl } from "./idl.js";
 import { buildSlashSignatureIx } from "./oracle.js";
@@ -26,19 +27,23 @@ import {
   deriveActionReceiptPda,
   deriveAgentProfilePda,
   deriveConfigPda,
-  deriveDelegationLinkPda,
   deriveOathPda,
   derivePurse,
   deriveVaultPda,
 } from "./pda.js";
-import { closePurseIxs, fundPurseIxs, openPurseIxs } from "./purse.js";
+import {
+  closePurseIxs,
+  fundPurseIxs,
+  openPurseIxs,
+  withdrawIx,
+} from "./purse.js";
 import { verifyActionScope } from "./scope.js";
+import { newOathId } from "./terms.js";
 import type {
   ActionIntent,
   ActionReceiptView,
   ActionType,
   AgentProfileView,
-  DelegationLinkView,
   OathAccountView,
   OathStatus,
   OathTerms,
@@ -68,10 +73,41 @@ function fromVariant<T extends string>(variant: object): T {
 }
 
 const big = (n: BN) => BigInt(n.toString());
-const bn = (n: bigint | number) => new BN(n.toString());
+const proofStep = (b: Uint8Array) => bytes32(b, "A Merkle proof step");
+const U64_MAX = 2n ** 64n - 1n;
+
+/** bn.js writes a negative number as its absolute value, so check the range. */
+const bn = (n: bigint | number) => {
+  if (typeof n === "number" && !Number.isSafeInteger(n)) {
+    throw new RangeError(
+      `Amount ${n} is not a whole number JavaScript can hold`,
+    );
+  }
+  const value = BigInt(n);
+  if (value < 0n || value > U64_MAX) {
+    throw new RangeError(
+      `Amount ${value} does not fit in an unsigned 64-bit number`,
+    );
+  }
+  return new BN(value.toString());
+};
 const maybe = (n: bigint | number | null | undefined) =>
   n == null ? null : bn(n);
-const bytes = (b: Uint8Array | number[]) => Array.from(b);
+
+/** Unix seconds as a number. Times past 2^53 are far beyond any date, so they are capped. */
+const seconds = (n: BN) => {
+  const value = big(n);
+  const max = BigInt(Number.MAX_SAFE_INTEGER);
+  return Number(value > max ? max : value < -max ? -max : value);
+};
+
+/** A fixed-size byte array must be exactly that size: borsh would pad or cut it. */
+const bytes32 = (b: Uint8Array | number[], what = "Hash") => {
+  if (b.length !== 32) {
+    throw new RangeError(`${what} must be 32 bytes, got ${b.length}`);
+  }
+  return Array.from(b);
+};
 
 function toOathView(
   oathPda: PublicKey,
@@ -94,31 +130,30 @@ function toOathView(
     ),
     allowedRecipients: raw.allowedRecipients,
     allowedDomainsHash: Uint8Array.from(raw.allowedDomainsHash),
-    expiry: raw.expiry.toNumber(),
-    createdAt: raw.createdAt.toNumber(),
+    expiry: seconds(raw.expiry),
+    createdAt: seconds(raw.createdAt),
     status: fromVariant<OathStatus>(raw.status),
     actionCount: raw.actionCount,
     bump: raw.bump,
     vaultBump: raw.vaultBump,
+    keeperFee: big(raw.keeperFee),
+    parent: raw.parent.equals(PublicKey.default) ? null : raw.parent,
+    depth: raw.depth,
+    returned: big(raw.returned),
   };
 }
-
-const toLinkView = (
-  pda: PublicKey,
-  raw: Accounts["delegationLink"],
-): DelegationLinkView => ({ pda, ...raw, createdAt: raw.createdAt.toNumber() });
 
 function toCreateArgs(oathId: bigint, terms: OathTerms) {
   return {
     oathId: bn(oathId),
-    purposeHash: bytes(terms.purposeHash),
+    purposeHash: bytes32(terms.purposeHash, "purposeHash"),
     purposeUri: terms.purposeUri,
     spendCap: bn(terms.spendCap),
     perTxCap: bn(terms.perTxCap),
     stakeAmount: bn(terms.stakeAmount),
     allowedActionTypes: terms.allowedActionTypes.map(toVariant),
     allowedRecipients: terms.allowedRecipients,
-    allowedDomainsHash: bytes(terms.allowedDomainsHash),
+    allowedDomainsHash: bytes32(terms.allowedDomainsHash, "allowedDomainsHash"),
     expiry: bn(terms.expiry),
   };
 }
@@ -128,9 +163,20 @@ export interface OathClientConfig {
   programId?: PublicKey;
 }
 
+/** Every oath above a sub-oath, from `fetchChain`. Leave it out for a root oath. */
+type Chain = readonly Pick<OathAccountView, "oathPda">[];
+
+const chainAccounts = (chain: Chain = []) =>
+  chain.map(({ oathPda }) => ({
+    pubkey: oathPda,
+    isSigner: false,
+    isWritable: false,
+  }));
+
 interface ActionParams {
   agent: PublicKey;
   oath: PublicKey;
+  chain?: Chain;
   actionType: ActionType;
   recipient: PublicKey;
   amount: bigint;
@@ -170,16 +216,24 @@ export class OathClient {
 
   private readonly vault = (oath: PublicKey) =>
     deriveVaultPda(oath, this.programId)[0];
-  private readonly link = (oath: PublicKey) =>
-    deriveDelegationLinkPda(oath, this.programId)[0];
   private readonly profile = (agent: PublicKey) =>
     deriveAgentProfilePda(agent, this.programId)[0];
 
   // ---- Reads ----
 
   async fetchOath(oath: PublicKey): Promise<OathAccountView | null> {
-    const raw = await this.program.account.oath.fetchNullable(oath);
-    return raw && toOathView(oath, raw);
+    const info = await this.connection.getAccountInfo(oath);
+    if (!info) return null;
+    // Anyone can create an account with an oath's bytes in it.
+    if (!info.owner.equals(this.programId)) {
+      throw new Error(
+        `${oath.toBase58()} is not owned by the Oath program, so it is not an oath`,
+      );
+    }
+    return toOathView(
+      oath,
+      this.program.coder.accounts.decode("oath", info.data),
+    );
   }
 
   async fetchAllOaths(): Promise<OathAccountView[]> {
@@ -219,6 +273,7 @@ export class OathClient {
         pda: this.config,
         keeperFeeLamports: big(raw.keeperFeeLamports),
         minStakeLamports: big(raw.minStakeLamports),
+        initializedAt: seconds(raw.initializedAt),
       }
     );
   }
@@ -237,33 +292,41 @@ export class OathClient {
         totalStakeLamports: big(raw.totalStakeLamports),
         totalSlashedLamports: big(raw.totalSlashedLamports),
         totalActionsRecorded: big(raw.totalActionsRecorded),
-        registeredAt: raw.registeredAt.toNumber(),
+        registeredAt: seconds(raw.registeredAt),
       }
     );
   }
 
-  async fetchDelegationLink(
-    childOath: PublicKey,
-  ): Promise<DelegationLinkView | null> {
-    const pda = this.link(childOath);
-    const raw = await this.program.account.delegationLink.fetchNullable(pda);
-    return raw && toLinkView(pda, raw);
-  }
-
-  async fetchAllDelegationLinks(): Promise<DelegationLinkView[]> {
-    const rows = await this.program.account.delegationLink.all();
-    return rows.map((r) => toLinkView(r.publicKey, r.account));
-  }
-
-  /** The links from a sub-oath up to its root. Empty for a root oath. */
-  async fetchChain(oath: PublicKey): Promise<DelegationLinkView[]> {
-    const chain: DelegationLinkView[] = [];
-    let link = await this.fetchDelegationLink(oath);
-    while (link) {
-      chain.push(link);
-      link = await this.fetchDelegationLink(link.parentOath);
+  /**
+   * The oaths above a sub-oath, from its parent up to the root. Empty for a root
+   * oath. It ends early if one of them has been closed, which stops the sub-oath
+   * for good.
+   */
+  async fetchChain(
+    oath: Pick<OathAccountView, "parent">,
+  ): Promise<OathAccountView[]> {
+    const chain: OathAccountView[] = [];
+    let { parent } = oath;
+    while (parent) {
+      if (chain.length === MAX_DELEGATION_DEPTH) {
+        throw new Error(
+          "The delegation chain is deeper than the program allows",
+        );
+      }
+      const above = await this.fetchOath(parent);
+      if (!above) break;
+      chain.push(above);
+      ({ parent } = above);
     }
     return chain;
+  }
+
+  /** The oaths this one's agent has given to sub-agents. */
+  async fetchSubOaths(
+    oath: Pick<OathAccountView, "oathPda" | "agent">,
+  ): Promise<OathAccountView[]> {
+    const given = await this.fetchOathsByUser(oath.agent);
+    return given.filter((o) => o.parent?.equals(oath.oathPda));
   }
 
   async fetchActionReceipt(
@@ -279,7 +342,7 @@ export class OathClient {
         actionType: fromVariant<ActionType>(raw.actionType),
         amount: big(raw.amount),
         domainHash: Uint8Array.from(raw.domainHash),
-        recordedAt: raw.recordedAt.toNumber(),
+        recordedAt: seconds(raw.recordedAt),
       }
     );
   }
@@ -313,7 +376,12 @@ export class OathClient {
     return {
       oath,
       check: oath
-        ? verifyActionScope(oath, intent)
+        ? verifyActionScope(
+            oath,
+            intent,
+            undefined,
+            await this.fetchChain(oath),
+          )
         : {
             allowed: false,
             code: "OathNotActive",
@@ -328,10 +396,10 @@ export class OathClient {
   async buildCreateOathIx(params: {
     user: PublicKey;
     agent: PublicKey;
-    oathId: bigint;
     terms: OathTerms;
+    oathId?: bigint;
   }): Promise<{ ix: TransactionInstruction; oath: PublicKey }> {
-    const { user, agent, oathId, terms } = params;
+    const { user, agent, terms, oathId = newOathId() } = params;
     const [oath] = deriveOathPda(user, agent, oathId, this.programId);
     const ix = await this.program.methods
       .createOath(toCreateArgs(oathId, terms))
@@ -382,19 +450,38 @@ export class OathClient {
     });
   }
 
-  /** Take all the money back and close the purse. The user signs. */
+  /**
+   * Take all the money back and close the purse. The user signs. Only an empty
+   * purse can be closed, so a coin that someone sends it in the meantime makes
+   * this fail. `buildWithdrawIxs` always works.
+   */
   async buildClosePurseIxs(params: {
     user: PublicKey;
     oath: PublicKey;
   }): Promise<TransactionInstruction[]> {
+    const purse = await this.readPurse(params);
+    return purse ? closePurseIxs({ ...params, ...purse }) : [];
+  }
+
+  /** Take money back from the purse, by default all of it. The user signs. */
+  async buildWithdrawIxs(params: {
+    user: PublicKey;
+    oath: PublicKey;
+    amount?: bigint;
+  }): Promise<TransactionInstruction[]> {
+    const purse = await this.readPurse(params);
+    const amount = params.amount ?? purse?.balance ?? 0n;
+    return purse && amount > 0n
+      ? [withdrawIx({ ...params, ...purse, amount })]
+      : [];
+  }
+
+  private async readPurse(params: { user: PublicKey; oath: PublicKey }) {
     const purse = await this.fetchPurse(params.user, params.oath);
-    if (!purse) return [];
-    const supply = await this.connection.getTokenSupply(purse.mint);
-    return closePurseIxs({
-      ...params,
-      token: { mint: purse.mint, decimals: supply.value.decimals },
-      balance: purse.balance,
-    });
+    if (!purse) return null;
+    const { mint, balance } = purse;
+    const supply = await this.connection.getTokenSupply(mint);
+    return { token: { mint, decimals: supply.value.decimals }, balance };
   }
 
   async buildRegisterAgentIx(params: {
@@ -421,8 +508,7 @@ export class OathClient {
 
   /**
    * Pay from the purse. Only the agent signs, and whoever submits the
-   * transaction pays the fee. `chain` comes from `fetchChain` and is needed
-   * only for a sub-oath.
+   * transaction pays the fee.
    */
   async buildPayIx(params: {
     agent: PublicKey;
@@ -434,18 +520,13 @@ export class OathClient {
     amount: bigint;
     domain?: string;
     merkleProof?: Uint8Array[];
-    chain?: Pick<DelegationLinkView, "pda" | "parentOath">[];
+    chain?: Chain;
   }): Promise<TransactionInstruction> {
-    const readonly = (pubkey: PublicKey) => ({
-      pubkey,
-      isSigner: false,
-      isWritable: false,
-    });
     return this.program.methods
       .pay({
         amount: bn(params.amount),
         domain: params.domain ?? "",
-        merkleProof: (params.merkleProof ?? []).map(bytes),
+        merkleProof: (params.merkleProof ?? []).map(proofStep),
       })
       .accountsStrict({
         agent: params.agent,
@@ -459,12 +540,7 @@ export class OathClient {
         ),
         tokenProgram: TOKEN_PROGRAM_ID,
       })
-      .remainingAccounts(
-        (params.chain ?? []).flatMap((l) => [
-          readonly(l.pda),
-          readonly(l.parentOath),
-        ]),
-      )
+      .remainingAccounts(chainAccounts(params.chain))
       .instruction();
   }
 
@@ -475,6 +551,7 @@ export class OathClient {
     return this.program.methods
       .recordAction(this.actionArgs(params))
       .accountsStrict({ agent: params.agent, oath: params.oath })
+      .remainingAccounts(chainAccounts(params.chain))
       .instruction();
   }
 
@@ -492,6 +569,7 @@ export class OathClient {
         receipt,
         systemProgram: SystemProgram.programId,
       })
+      .remainingAccounts(chainAccounts(params.chain))
       .instruction();
     return { ix, receipt };
   }
@@ -502,7 +580,7 @@ export class OathClient {
       recipient: params.recipient,
       amount: bn(params.amount),
       domain: params.domain ?? "",
-      merkleProof: (params.merkleProof ?? []).map(bytes),
+      merkleProof: (params.merkleProof ?? []).map(proofStep),
     };
   }
 
@@ -511,83 +589,66 @@ export class OathClient {
   /**
    * Give a sub-agent a narrower oath. Both agents sign. `domainsProof` comes
    * from `DomainMerkleTree.narrow` when the sub-oath covers fewer websites.
+   * When the parent is a sub-oath itself, `chain` is the parent's.
    */
   async buildDelegateOathIx(params: {
     delegator: PublicKey;
     subAgent: PublicKey;
     parentOath: PublicKey;
-    oathId: bigint;
+    chain?: Chain;
     terms: OathTerms;
     domainsProof?: Uint8Array[];
+    oathId?: bigint;
   }): Promise<{ ix: TransactionInstruction; oath: PublicKey }> {
-    const { delegator, subAgent, parentOath, oathId, terms } = params;
+    const { delegator, subAgent, parentOath, terms } = params;
+    const { oathId = newOathId() } = params;
     const [oath] = deriveOathPda(delegator, subAgent, oathId, this.programId);
     const ix = await this.program.methods
       .delegateOath(
         toCreateArgs(oathId, terms),
-        (params.domainsProof ?? []).map(bytes),
+        (params.domainsProof ?? []).map(proofStep),
       )
       .accountsStrict({
         delegator,
         subAgent,
         parentOath,
-        parentDelegation: this.link(parentOath),
         config: this.config,
         childOath: oath,
         childStakeVault: this.vault(oath),
-        delegationLink: this.link(oath),
         agentProfile: this.profile(subAgent),
         systemProgram: SystemProgram.programId,
       })
+      .remainingAccounts(chainAccounts(params.chain))
       .instruction();
     return { ix, oath };
   }
 
-  /** Give a finished sub-oath's unspent budget back to its parent. Anyone can. */
+  /**
+   * Give the budget a sub-oath never spent back to its parent, once either has
+   * ended. Anyone can.
+   */
   async buildSettleDelegationIx(
-    link: Pick<DelegationLinkView, "parentOath" | "childOath" | "delegator">,
+    child: Pick<OathAccountView, "oathPda" | "parent">,
   ): Promise<TransactionInstruction> {
+    if (!child.parent) {
+      throw new Error("This oath has no parent to settle with");
+    }
     return this.program.methods
       .settleDelegation()
-      .accountsStrict({
-        parentOath: link.parentOath,
-        childOath: link.childOath,
-        delegationLink: this.link(link.childOath),
-        delegator: link.delegator,
-      })
-      .instruction();
-  }
-
-  /** Mark a sub-oath revoked once its parent has ended. Anyone can. */
-  async buildCascadeRevokeDelegatedIx(
-    params: Pick<
-      DelegationLinkView,
-      "parentOath" | "childOath" | "subAgent"
-    > & {
-      caller: PublicKey;
-    },
-  ): Promise<TransactionInstruction> {
-    const { caller, parentOath, childOath, subAgent } = params;
-    return this.program.methods
-      .cascadeRevokeDelegated()
-      .accountsStrict({
-        caller,
-        parentOath,
-        childOath,
-        delegationLink: this.link(childOath),
-        agent: subAgent,
-        childStakeVault: this.vault(childOath),
-        systemProgram: SystemProgram.programId,
-      })
+      .accountsStrict({ parentOath: child.parent, childOath: child.oathPda })
       .instruction();
   }
 
   // ---- Changing and ending an oath ----
 
-  /** Raise limits on a root oath. The user signs. */
+  /**
+   * Raise limits on a root oath. The user signs. Moving the end also needs
+   * `agent` to sign, because its stake waits until then.
+   */
   async buildExtendOathIx(params: {
     user: PublicKey;
     oath: PublicKey;
+    agent?: PublicKey;
     newExpiry?: number | null;
     newSpendCap?: bigint | null;
     newPerTxCap?: bigint | null;
@@ -602,8 +663,8 @@ export class OathClient {
       })
       .accountsStrict({
         user: params.user,
+        agent: params.agent ?? null,
         oath: params.oath,
-        delegationLink: this.link(params.oath),
       })
       .instruction();
   }
@@ -647,13 +708,15 @@ export class OathClient {
         oath: oathPda,
         agent,
         stakeVault: this.vault(oathPda),
-        config: this.config,
         systemProgram: SystemProgram.programId,
       })
       .instruction();
   }
 
-  /** Reclaim the rent of a finished oath after its expiry. The user signs. */
+  /**
+   * Reclaim the rent of an ended oath, about an hour after it was made at the
+   * earliest. The user signs. Settle a sub-oath first.
+   */
   async buildCloseOathIx(
     params: Pick<OathParties, "oathPda" | "user">,
   ): Promise<TransactionInstruction> {
@@ -664,7 +727,6 @@ export class OathClient {
         user,
         oath: oathPda,
         stakeVault: this.vault(oathPda),
-        delegationLink: this.link(oathPda),
         systemProgram: SystemProgram.programId,
       })
       .instruction();
@@ -685,8 +747,13 @@ export class OathClient {
       ),
   ): Promise<[TransactionInstruction, TransactionInstruction]> {
     const { oathPda, amount, evidenceHash, slasher } = params;
+    const config = await this.fetchConfig();
+    if (!config) throw new Error("This deployment has no judge yet");
     const slash = await this.program.methods
-      .slash({ amount: bn(amount), evidenceHash: bytes(evidenceHash) })
+      .slash({
+        amount: bn(amount),
+        evidenceHash: bytes32(evidenceHash, "evidenceHash"),
+      })
       .accountsStrict({
         ...this.ending(params),
         slasher,
@@ -694,10 +761,9 @@ export class OathClient {
         config: this.config,
       })
       .instruction();
-    return [
-      buildSlashSignatureIx({ oath: oathPda, amount, evidenceHash }, params),
-      slash,
-    ];
+    const { initializedAt } = config;
+    const ruling = { initializedAt, oath: oathPda, amount, evidenceHash };
+    return [buildSlashSignatureIx(ruling, params), slash];
   }
 
   // ---- Protocol settings ----
@@ -762,7 +828,14 @@ export class OathClient {
       lastValidBlockHeight,
       feePayer: signers[0]!.publicKey,
     }).add(...ixs);
-    const signature = await this.connection.sendTransaction(tx, signers);
+    tx.sign(...signers);
+    const signature = await this.connection.sendRawTransaction(tx.serialize());
+    const expected = bs58.encode(tx.signature!);
+    if (signature !== expected) {
+      throw new Error(
+        `The node answered with signature ${signature} for a transaction signed as ${expected}`,
+      );
+    }
     const { value } = await this.connection.confirmTransaction(
       { signature, blockhash, lastValidBlockHeight },
       "confirmed",
@@ -779,11 +852,12 @@ export class OathClient {
   asGuardTransport(agent: Keypair): OathGuardTransport {
     return {
       fetchOath: (oathPda) => this.fetchOath(oathPda),
-      recordAction: async ({ oathPda, intent }) => {
+      recordAction: async ({ oathPda, chain, intent }) => {
         const ix = await this.buildRecordActionIx({
           ...intent,
           agent: agent.publicKey,
           oath: oathPda,
+          chain,
           recipient: new PublicKey(intent.recipient),
         });
         return this.send([ix], [agent]);

@@ -1,4 +1,10 @@
-import { derivePurse, DomainMerkleTree, usdc } from "@oath-protocol/sdk";
+import {
+  ACTION_TYPES,
+  derivePurse,
+  domainLeaf,
+  DomainMerkleTree,
+  usdc,
+} from "@oath-protocol/sdk";
 import {
   createApproveInstruction,
   createCloseAccountInstruction,
@@ -7,6 +13,8 @@ import {
   getAssociatedTokenAddressSync,
 } from "@solana/spl-token";
 import { Keypair, SystemProgram } from "@solana/web3.js";
+import { FailedTransactionMetadata } from "litesvm";
+import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { DAY, refuses, World } from "./world.js";
@@ -268,5 +276,57 @@ describe("an oath that limits websites", () => {
       }),
       "MerkleProofTooDeep",
     );
+  });
+});
+
+describe("the largest payment the rules allow", () => {
+  it("fits in the 150,000 units of work the SDK asks for", async () => {
+    // Sixteen recipients with the shop last, a website list that needs a
+    // 16-step proof, and three levels of sub-agents.
+    const recipients = [
+      ...Array.from({ length: 15 }, () => Keypair.generate().publicKey),
+      w.shop,
+    ];
+    const merkleProof = Array.from({ length: 16 }, (_, i) =>
+      new Uint8Array(32).fill(i + 1),
+    );
+    const allowedDomainsHash = merkleProof.reduce<Uint8Array>(
+      (node, sibling) =>
+        createHash("sha256")
+          .update(Buffer.concat([node, sibling].sort(Buffer.compare)))
+          .digest(),
+      domainLeaf("shop.example"),
+    );
+    const terms = {
+      recipients,
+      actionTypes: [...ACTION_TYPES],
+      allowedDomainsHash: Uint8Array.from(allowedDomainsHash),
+    };
+    const people = [w.agent, w.wallet(), w.wallet(), w.wallet()] as const;
+    let oath = await w.createOath(terms);
+    await w.fund(oath, usdc(20));
+    for (const depth of [1, 2, 3] as const) {
+      const [boss, helper] = [people[depth - 1]!, people[depth]!];
+      const hire = await w.client.buildDelegateOathIx({
+        delegator: boss.publicKey,
+        subAgent: helper.publicKey,
+        parentOath: oath,
+        chain: await w.client.fetchChain(await w.oath(oath)),
+        oathId: w.newId(),
+        terms: w.terms({ ...terms, perTxCap: usdc(2) }),
+      });
+      await w.client.send([hire.ix], [boss, helper]);
+      oath = hire.oath;
+    }
+    const signature = await w.pay(oath, usdc(1), {
+      signer: people[3],
+      domain: "shop.example",
+      merkleProof,
+    });
+    const result = w.connection.result(signature);
+    if (!result || result instanceof FailedTransactionMetadata) {
+      throw new Error("The payment failed");
+    }
+    expect(Number(result.computeUnitsConsumed())).toBeLessThan(150_000);
   });
 });

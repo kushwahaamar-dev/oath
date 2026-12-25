@@ -1,7 +1,8 @@
 import { PROGRAM_PATH } from "@oath-protocol/sandbox";
 import {
-  buildSlashSignatureIx,
   buildSlashMessage,
+  buildSlashSignatureIx,
+  SLASH_DOMAIN,
   type SlashRuling,
 } from "@oath-protocol/sdk";
 import {
@@ -118,8 +119,8 @@ describe("the agent's stake", () => {
   });
 
   it("cannot be used by the agent to block its own ending", async () => {
-    const second = await w.createOath({}, { oathId: 2n });
-    const third = await w.createOath({}, { oathId: 3n });
+    const second = await w.createOath();
+    const third = await w.createOath();
     const view = await w.oath(oath);
     // Nothing can be sent to a program, and whoever holds a key can deploy one
     // at its address.
@@ -203,26 +204,44 @@ describe("the agent's stake", () => {
     await refuses(expire(), "OathNotActive");
   });
 
-  it("cannot be moved while leaving the agent's record or the settings out", async () => {
+  it("costs what both sides agreed to, whatever the fee is later", async () => {
+    await w.client.send(
+      [
+        await w.client.buildUpdateConfigIx({
+          authority: w.bank.publicKey,
+          keeperFeeLamports: 10_000_000n,
+        }),
+      ],
+      [w.bank],
+    );
+    expect((await w.oath(oath)).keeperFee).toBe(1_000_000n);
+    // Never more than a tenth of the stake.
+    expect((await w.oath(await w.createOath())).keeperFee).toBe(1_000_000n);
+  });
+
+  it("goes home whole when a fee would leave an empty wallet too little", async () => {
+    const poor = w.wallet(0);
+    const stake = w.svm.minimumBalanceForRentExemption(0n) + 100n;
+    w.svm.airdrop(poor.publicKey, stake);
+    const theirs = await w.createOath({ stakeAmount: stake }, { agent: poor });
+    expect((await w.oath(theirs)).keeperFee).toBe(stake / 10n);
     w.advance(2 * DAY);
-    const view = await w.oath(oath);
-    const swap = (ix: TransactionInstruction, from: string, to: PublicKey) => {
-      const i = { revoke: 4, config: 4, slash: 7 }[from]!;
-      ix.keys[i]!.pubkey = to;
-      return ix;
-    };
-    const revoke = swap(
-      await w.client.buildRevokeOathIx(view),
-      "revoke",
-      w.thief,
+    await w.client.send(
+      [
+        await w.client.buildExpireOathIx({
+          ...(await w.oath(theirs)),
+          keeper: w.bank.publicKey,
+        }),
+      ],
+      [w.bank],
     );
+    expect(await sol(poor.publicKey)).toBe(Number(stake));
+  });
+
+  it("cannot be moved while leaving the agent's record out", async () => {
+    const revoke = await w.client.buildRevokeOathIx(await w.oath(oath));
+    revoke.keys[4]!.pubkey = w.thief;
     await refuses(w.client.send([revoke], [w.user]), "ConstraintSeeds");
-    const expire = swap(
-      await w.client.buildExpireOathIx({ ...view, keeper: w.bank.publicKey }),
-      "config",
-      w.thief,
-    );
-    await refuses(w.client.send([expire], [w.bank]), "ConstraintSeeds");
   });
 });
 
@@ -246,6 +265,74 @@ describe("the judge's ruling", () => {
     await refuses(w.client.send(ixs, [w.bank]), "OathNotActive");
   });
 
+  it("comes too late a day after expiry, even if nobody settled", async () => {
+    const ixs = await slashIxs();
+    w.advance(2 * DAY);
+    await refuses(w.client.send(ixs, [w.bank]), "ClaimWindowClosed");
+  });
+
+  it("needs a deployment that has a judge", async () => {
+    const bare = await World.start();
+    const theirs = await bare.oath(await bare.createOath());
+    const ruling = {
+      ...theirs,
+      slasher: bare.bank.publicKey,
+      amount: 1n,
+      evidenceHash,
+      judgeSecretKey: judge.secretKey,
+    };
+    await expect(bare.client.buildSlashIxs(ruling)).rejects.toThrow(/no judge/);
+    // A client that does not check gets no further.
+    const [signature, slash] = await w.client.buildSlashIxs(ruling);
+    await refuses(
+      bare.client.send([signature, slash], [bare.bank]),
+      "AccountNotInitialized",
+    );
+  });
+
+  it("is worth nothing on another deployment with the same judge", async () => {
+    const other = await World.start();
+    for (const { publicKey } of [w.user, w.agent]) {
+      other.svm.airdrop(publicKey, 10_000_000_000n);
+    }
+    other.advance(60);
+    other.setUpgradeAuthority(other.bank.publicKey);
+    await other.client.send(
+      [
+        await other.client.buildInitializeConfigIx({
+          authority: other.bank.publicKey,
+          judge: judge.publicKey,
+          keeperFeeLamports: 1_000_000n,
+          minStakeLamports: 0n,
+        }),
+      ],
+      [other.bank],
+    );
+    // The same people sign the same oath there, so it has the same address.
+    const { user, agent } = w;
+    const { oathId } = await w.oath(oath);
+    const twin = await other.createOath({}, { user, agent, oathId });
+    expect(twin.equals(oath)).toBe(true);
+    const ruling = await w.client.buildSlashIxs({
+      ...(await w.oath(oath)),
+      slasher: other.bank.publicKey,
+      amount: BigInt(STAKE),
+      evidenceHash,
+      judgeSecretKey: judge.secretKey,
+    });
+    await refuses(other.client.send(ruling, [other.bank]), "InvalidSlashProof");
+  });
+
+  it("can only award the user", async () => {
+    const [signature, slash] = await slashIxs();
+    const user = slash.keys.find((k) => k.pubkey.equals(w.user.publicKey))!;
+    user.pubkey = judge.publicKey;
+    await refuses(
+      w.client.send([signature, slash], [w.bank]),
+      "UnauthorizedSigner",
+    );
+  });
+
   it("must come from the judge", async () => {
     await refuses(
       w.client.send(await slashIxs({ judge: w.agent }), [w.bank]),
@@ -255,9 +342,10 @@ describe("the judge's ruling", () => {
   });
 
   it("must be for this oath, this amount and this evidence", async () => {
-    const other = await w.createOath({}, { oathId: 2n });
+    const other = await w.createOath();
     const [, slash] = await slashIxs({ amount: 5_000_000n });
-    const ruling = { oath, amount: 5_000_000n, evidenceHash };
+    const { initializedAt } = (await w.client.fetchConfig())!;
+    const ruling = { initializedAt, oath, amount: 5_000_000n, evidenceHash };
     const signed = (over: Partial<SlashRuling>) =>
       buildSlashSignatureIx(
         { ...ruling, ...over },
@@ -273,10 +361,10 @@ describe("the judge's ruling", () => {
         "InvalidSlashProof",
       );
     }
-    // The same 85 bytes without the "oath:slash:v1" tag in front.
+    // The same bytes without the tag in front.
     const untagged = Ed25519Program.createInstructionWithPrivateKey({
       privateKey: judge.secretKey,
-      message: buildSlashMessage(ruling).subarray(13),
+      message: buildSlashMessage(ruling).subarray(SLASH_DOMAIN.length),
     });
     await refuses(
       w.client.send([untagged, slash], [w.bank]),
@@ -296,7 +384,7 @@ describe("the judge's ruling", () => {
     // Same bytes, but the offsets tell the signature program to read a key and
     // message from another instruction, so it checks something else.
     const real = buildSlashSignatureIx(
-      { oath, amount: BigInt(STAKE), evidenceHash },
+      { initializedAt: w.now, oath, amount: BigInt(STAKE), evidenceHash },
       { judgeSecretKey: w.agent.secretKey },
     );
     for (const field of [4, 8, 14]) {

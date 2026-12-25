@@ -8,14 +8,18 @@ import type {
   ScopeCheckResult,
 } from "./types.js";
 
+const U64_MAX = 2n ** 64n - 1n;
+
 /**
  * The program's scope check, run locally. It saves a failed transaction and
- * gives a readable reason. The program decides.
+ * gives a readable reason. The program decides. For a sub-oath, `chain` is
+ * every oath above it, from `fetchChain`.
  */
 export function verifyActionScope(
   oath: OathAccountView,
   intent: ActionIntent,
   nowUnixSec: number = Math.floor(Date.now() / 1000),
+  chain: readonly OathAccountView[] = [],
 ): ScopeCheckResult {
   if (oath.status !== "Active") {
     return {
@@ -86,6 +90,13 @@ export function verifyActionScope(
   }
 
   const newSpent = oath.spent + intent.amount;
+  if (newSpent > U64_MAX) {
+    return {
+      allowed: false,
+      code: "MathOverflow",
+      reason: `Cumulative spend ${newSpent} does not fit in 64 bits.`,
+    };
+  }
   if (newSpent > oath.spendCap) {
     return {
       allowed: false,
@@ -125,6 +136,17 @@ export function verifyActionScope(
       reason: intent.domain
         ? `Website ${intent.domain} is not proven to be on the oath's list.`
         : "This oath limits websites, so the action must name one.",
+    };
+  }
+
+  const ended = chain.some(
+    (above) => above.status !== "Active" || nowUnixSec >= above.expiry,
+  );
+  if (ended || (chain.at(-1) ?? oath).parent) {
+    return {
+      allowed: false,
+      code: "ParentOathInactive",
+      reason: "An oath above this one has ended, or was not checked.",
     };
   }
 
