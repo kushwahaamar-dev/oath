@@ -53,6 +53,16 @@ describe("making an oath", () => {
     await refuses(w.client.send([ix], [w.user, w.agent]), "AlreadyInUse");
   });
 
+  it("needs two different keys, or the agent could spend without it", async () => {
+    const { ix } = await w.client.buildCreateOathIx({
+      user: w.user.publicKey,
+      agent: w.user.publicKey,
+      terms: w.terms(),
+      oathId: w.newId(),
+    });
+    await refuses(w.client.send([ix], [w.user]), "AgentIsUser");
+  });
+
   it("refuses terms that make no sense", async () => {
     const keys = (n: number) =>
       Array.from({ length: n }, () => Keypair.generate().publicKey);

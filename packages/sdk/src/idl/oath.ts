@@ -1695,6 +1695,11 @@ export type Oath = {
       "code": 6044,
       "name": "tooSoonToClose",
       "msg": "Too early. An oath can be closed about an hour after it was made."
+    },
+    {
+      "code": 6045,
+      "name": "agentIsUser",
+      "msg": "The agent needs a key of its own. The user's key can move the user's money."
     }
   ],
   "types": [

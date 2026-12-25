@@ -106,7 +106,7 @@ pub struct CreateOath<'info> {
     #[account(mut)]
     pub user: Signer<'info>,
 
-    #[account(mut)]
+    #[account(mut, constraint = agent.key() != user.key() @ OathError::AgentIsUser)]
     pub agent: Signer<'info>,
 
     #[account(

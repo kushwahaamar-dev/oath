@@ -136,4 +136,7 @@ pub enum OathError {
 
     #[msg("Too early. An oath can be closed about an hour after it was made.")]
     TooSoonToClose,
+
+    #[msg("The agent needs a key of its own. The user's key can move the user's money.")]
+    AgentIsUser,
 }
