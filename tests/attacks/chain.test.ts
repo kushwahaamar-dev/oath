@@ -62,7 +62,10 @@ const sol = (key: PublicKey) => w.connection.getBalance(key);
 
 describe("a stranger degrades someone's budget", () => {
   it("by settling a sub-oath before the sub-oath below it", async () => {
-    const mid = await delegate({ spendCap: usdc(10), expiry: w.now + 2 * HOUR });
+    const mid = await delegate({
+      spendCap: usdc(10),
+      expiry: w.now + 2 * HOUR,
+    });
     const low = await delegate(
       { spendCap: usdc(8), expiry: w.now + HOUR },
       { parent: mid.oath, from: mid.agent },
@@ -83,7 +86,10 @@ describe("a stranger degrades someone's budget", () => {
   });
 
   it("while settling bottom-up gives the whole budget back", async () => {
-    const mid = await delegate({ spendCap: usdc(10), expiry: w.now + 2 * HOUR });
+    const mid = await delegate({
+      spendCap: usdc(10),
+      expiry: w.now + 2 * HOUR,
+    });
     const low = await delegate(
       { spendCap: usdc(8), expiry: w.now + HOUR },
       { parent: mid.oath, from: mid.agent },
@@ -122,5 +128,130 @@ describe("a judge's ruling is replayed", () => {
     await w.client.send(ixs, [w.bank]);
     expect((await w.oath(again)).status).toBe("Slashed");
     expect((await sol(w.user.publicKey)) - userBefore).toBe(STAKE);
+  });
+});
+
+describe("a sub-agent's stake", () => {
+  it("is handed back by a stranger before the judge's day to rule has passed", async () => {
+    const sub = await delegate({ expiry: w.now + DAY });
+    const link = (await w.client.fetchDelegationLink(sub.oath))!;
+    const slashSub = async () =>
+      w.client.send(
+        await w.client.buildSlashIxs({
+          ...(await w.oath(sub.oath)),
+          slasher: w.bank.publicKey,
+          amount: BigInt(STAKE),
+          evidenceHash: evidence,
+          judgeSecretKey: judge.secretKey,
+        }),
+        [w.bank],
+      );
+
+    // A root oath keeps its stake for a day after expiry.
+    const expire = async () =>
+      w.client.send(
+        [
+          await w.client.buildExpireOathIx({
+            ...(await w.oath(root)),
+            keeper: w.bank.publicKey,
+          }),
+        ],
+        [w.bank],
+      );
+    w.advance(DAY);
+    await refuses(expire(), "ClaimWindowOpen");
+
+    // A sub-oath that ends with it does not.
+    const before = await sol(sub.agent.publicKey);
+    await w.client.send(
+      [
+        await w.client.buildCascadeRevokeDelegatedIx({
+          ...link,
+          caller: w.bank.publicKey,
+        }),
+      ],
+      [w.bank],
+    );
+    expect((await sol(sub.agent.publicKey)) - before).toBe(STAKE);
+    await refuses(slashSub(), "OathNotActive");
+  });
+});
+
+describe("receipts of an oath that was closed and made again", () => {
+  it("still read as if the new oath had recorded them, and block its own", async () => {
+    const record = async (oath: PublicKey, seq: number) => {
+      const { ix } = await w.client.buildRecordActionWithReceiptIx({
+        agent: w.agent.publicKey,
+        oath,
+        expectedSeq: seq,
+        actionType: "Payment",
+        recipient: w.shop,
+        amount: usdc(3),
+      });
+      return w.client.send([ix], [w.agent]);
+    };
+    await record(root, 1);
+    expect((await w.client.fetchActionReceipt(root, 1))?.amount).toBe(usdc(3));
+
+    await w.client.send(
+      [await w.client.buildRevokeOathIx(await w.oath(root))],
+      [w.user],
+    );
+    w.advance(DAY);
+    await close(root, w.user);
+    const again = await w.createOath({
+      actionTypes: ["Payment"],
+      spendCap: usdc(1),
+      perTxCap: usdc(1),
+    });
+    expect(again.equals(root)).toBe(true);
+    expect((await w.oath(again)).actionCount).toBe(0);
+
+    // The new oath has recorded nothing and could never allow $3.
+    expect((await w.client.fetchActionReceipt(again, 1))?.amount).toBe(usdc(3));
+    const mine = await w.client.buildRecordActionWithReceiptIx({
+      agent: w.agent.publicKey,
+      oath: again,
+      expectedSeq: 1,
+      actionType: "Payment",
+      recipient: w.shop,
+      amount: usdc(1),
+    });
+    await refuses(w.client.send([mine.ix], [w.agent]), "AlreadyInUse");
+  });
+});
+
+describe("an agent whose wallet is empty", () => {
+  it("cannot be paid back its stake once a fee is taken from a small one", async () => {
+    const poor = w.wallet(0);
+    const stake = 1_200_000n;
+    w.svm.airdrop(poor.publicKey, stake);
+    const oath = await w.createOath(
+      { stakeAmount: stake },
+      { agent: poor, oathId: 5n },
+    );
+    expect(await sol(poor.publicKey)).toBe(0);
+
+    w.advance(2 * DAY);
+    const expire = async () =>
+      w.client.send(
+        [
+          await w.client.buildExpireOathIx({
+            ...(await w.oath(oath)),
+            keeper: w.bank.publicKey,
+          }),
+        ],
+        [w.bank],
+      );
+    // 200,000 lamports are left after the fee, too few to open an account.
+    await expect(expire()).rejects.toThrow(/InsufficientFundsForRent/);
+    expect((await w.oath(oath)).status).toBe("Active");
+
+    // The user can still end it, and nobody else can make that fail.
+    await w.client.send(
+      [await w.client.buildRevokeOathIx(await w.oath(oath))],
+      [w.user],
+    );
+    expect(await sol(poor.publicKey)).toBe(Number(stake));
   });
 });
