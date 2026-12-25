@@ -1515,7 +1515,10 @@ export type Oath = {
     },
     {
       name: "actionType";
-      docs: ["Categories of action an agent can take."];
+      docs: [
+        "What an agent may do. `Delegate` lets it hire sub-agents, so an oath without",
+        "it cannot have any below it.",
+      ];
       type: {
         kind: "enum";
         variants: [
@@ -1536,6 +1539,9 @@ export type Oath = {
           },
           {
             name: "multimodalInput";
+          },
+          {
+            name: "delegate";
           },
         ];
       };

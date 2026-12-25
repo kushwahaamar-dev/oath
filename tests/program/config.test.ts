@@ -72,7 +72,7 @@ describe("protocol settings", () => {
 
   it("can pause new oaths, but not the ones people already have", async () => {
     await init(owner);
-    const oath = await w.fundedOath();
+    const oath = await w.fundedOath({ actionTypes: ["Payment", "Delegate"] });
     const helper = w.wallet();
     await update({ paused: true });
     await refuses(w.createOath({}, { oathId: 2n }), "ProtocolPaused");
@@ -99,7 +99,10 @@ describe("protocol settings", () => {
     await init(owner);
     await update({ minStakeLamports: 10_000_001n });
     await refuses(w.createOath(), "StakeBelowMinimum");
-    const oath = await w.createOath({ stakeAmount: 10_000_001n });
+    const oath = await w.createOath({
+      stakeAmount: 10_000_001n,
+      actionTypes: ["Payment", "Delegate"],
+    });
     const helper = w.wallet();
     const delegate = async (stakeAmount: bigint) => {
       const { ix } = await w.client.buildDelegateOathIx({

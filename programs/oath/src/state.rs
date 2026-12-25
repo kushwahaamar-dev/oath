@@ -6,7 +6,8 @@ use crate::constants::{
 };
 use crate::errors::OathError;
 
-/// Categories of action an agent can take.
+/// What an agent may do. `Delegate` lets it hire sub-agents, so an oath without
+/// it cannot have any below it.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug, InitSpace)]
 pub enum ActionType {
     Payment,
@@ -15,6 +16,7 @@ pub enum ActionType {
     TokenTransfer,
     Signature,
     MultimodalInput,
+    Delegate,
 }
 
 /// Lifecycle states of an oath.

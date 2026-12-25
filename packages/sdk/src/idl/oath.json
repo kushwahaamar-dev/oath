@@ -2116,7 +2116,8 @@
     {
       "name": "ActionType",
       "docs": [
-        "Categories of action an agent can take."
+        "What an agent may do. `Delegate` lets it hire sub-agents, so an oath without",
+        "it cannot have any below it."
       ],
       "type": {
         "kind": "enum",
@@ -2138,6 +2139,9 @@
           },
           {
             "name": "MultimodalInput"
+          },
+          {
+            "name": "Delegate"
           }
         ]
       }

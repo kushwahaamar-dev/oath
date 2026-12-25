@@ -43,7 +43,7 @@ async function play(seed: number, steps: number) {
   const seen = { paid: 0, refused: 0, delegated: 0, settled: 0 };
 
   const root: Model = {
-    address: await w.createOath({ spendCap: usdc(20), perTxCap: usdc(5) }),
+    address: await w.createOath({ actionTypes: ["Payment", "Delegate"] }),
     agent: w.agent,
     depth: 0,
     cap: usdc(20),
@@ -121,7 +121,12 @@ async function play(seed: number, steps: number) {
           subAgent: agent.publicKey,
           parentOath: parent.address,
           oathId: 1n,
-          terms: w.terms({ spendCap: cap, perTxCap: perTx, expiry }),
+          terms: w.terms({
+            spendCap: cap,
+            perTxCap: perTx,
+            expiry,
+            actionTypes: ["Payment", "Delegate"],
+          }),
         });
         return w.client.send([ix], [parent.agent, agent]);
       };

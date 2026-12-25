@@ -2,13 +2,18 @@ import type { PublicKey } from "@solana/web3.js";
 
 import type { OathIdl } from "./idl.js";
 
-export type ActionType =
-  | "Payment"
-  | "DataRead"
-  | "ApiCall"
-  | "TokenTransfer"
-  | "Signature"
-  | "MultimodalInput";
+/** What an oath can allow. `Delegate` lets the agent hire sub-agents. */
+export const ACTION_TYPES = [
+  "Payment",
+  "DataRead",
+  "ApiCall",
+  "TokenTransfer",
+  "Signature",
+  "MultimodalInput",
+  "Delegate",
+] as const;
+
+export type ActionType = (typeof ACTION_TYPES)[number];
 
 export type OathStatus =
   "Active" | "Revoked" | "Slashed" | "Fulfilled" | "Expired";
@@ -124,18 +129,3 @@ export type ScopeCheckResult =
       code: OathErrorCode;
       reason: string;
     };
-
-export interface OathTemplate {
-  id: string;
-  title: string;
-  category: "DeFi" | "Commerce" | "Research" | "Treasury" | "Tooling";
-  description: string;
-  purpose: string;
-  spendCapUsdc: number;
-  perTxCapUsdc: number;
-  expiryHours: number;
-  stakeSol: number;
-  allowedActionTypes: ActionType[];
-  allowedDomains: string[];
-  recipientHints: string[];
-}

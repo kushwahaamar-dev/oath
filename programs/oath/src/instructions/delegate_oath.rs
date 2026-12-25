@@ -9,7 +9,7 @@ use crate::events::{OathCreated, OathDelegated};
 use crate::instructions::create_oath::CreateOathArgs;
 use crate::merkle::check_domain_subset;
 use crate::state::{
-    bump, load_if_initialized, update_profile, DelegationLink, Oath, ProtocolConfig,
+    bump, load_if_initialized, update_profile, ActionType, DelegationLink, Oath, ProtocolConfig,
 };
 
 #[derive(Accounts)]
@@ -88,6 +88,10 @@ pub fn handler(
 
     require!(!parent.is_terminal(), OathError::OathNotActive);
     require!(now < parent.expiry, OathError::OathExpired);
+    require!(
+        parent.allowed_action_types.contains(&ActionType::Delegate),
+        OathError::UnauthorizedActionType
+    );
 
     if let Some(config) = load_if_initialized::<ProtocolConfig>(&ctx.accounts.config)? {
         config.check_new_stake(args.stake_amount)?;

@@ -9,11 +9,11 @@ let root: PublicKey;
 let helper: Keypair;
 beforeEach(async () => {
   w = await World.start();
-  root = await w.fundedOath();
+  root = await w.fundedOath({ actionTypes: ["Payment", "Delegate"] });
   helper = w.wallet();
 });
 
-/** $8 in all, $2 a payment, for an hour. */
+/** $8 in all, $2 a payment, for an hour, and free to hire further helpers. */
 async function delegate(
   over: Partial<OathTerms> = {},
   {
@@ -33,6 +33,7 @@ async function delegate(
       spendCap: usdc(8),
       perTxCap: usdc(2),
       expiry: w.now + HOUR,
+      allowedActionTypes: ["Payment", "Delegate"],
       ...over,
     }),
     domainsProof: proof,
@@ -79,6 +80,20 @@ describe("a sub-agent", () => {
       ),
       "DelegationDepthExceeded",
     );
+  });
+
+  it("can only be hired if the person above agreed to it", async () => {
+    const alone = await w.createOath({}, { oathId: 2n });
+    const justPay = { allowedActionTypes: ["Payment" as const] };
+    await refuses(
+      delegate(justPay, { parent: alone }),
+      "UnauthorizedActionType",
+    );
+
+    // The same goes for the helper: it can only hire if it was told it may.
+    const child = await delegate(justPay);
+    const next = { parent: child, from: helper, to: w.wallet() };
+    await refuses(delegate(justPay, next), "UnauthorizedActionType");
   });
 
   it("cannot be given more than its parent has, in any way", async () => {
@@ -146,7 +161,10 @@ describe("websites can only narrow", () => {
   const sites = ["a.com", "b.com", "c.com", "d.com", "e.com"];
   const tree = new DomainMerkleTree(sites);
   beforeEach(async () => {
-    root = await w.createOath({ websites: sites }, { oathId: 2n });
+    root = await w.createOath(
+      { websites: sites, actionTypes: ["Payment", "Delegate"] },
+      { oathId: 2n },
+    );
     await w.fund(root, usdc(20));
   });
 

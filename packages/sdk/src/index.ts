@@ -7,8 +7,6 @@ export * from "./terms.js";
 export * from "./purse.js";
 export * from "./scope.js";
 export * from "./oracle.js";
-export * from "./templates.js";
 export * from "./guard.js";
-export * from "./adapters.js";
 export * from "./x402.js";
 export * from "./client.js";
