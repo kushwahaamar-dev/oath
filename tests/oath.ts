@@ -562,6 +562,7 @@ describe("oath program", () => {
           oath,
           agent: agent.publicKey,
           stakeVault: vault,
+          agentProfile: null,
           systemProgram: SystemProgram.programId,
         } as any)
         .signers([attacker])
