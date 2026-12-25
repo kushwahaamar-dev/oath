@@ -12,6 +12,7 @@
     "test": "vitest run",
     "eval:agentdojo": "./evals/agentdojo/run.sh",
     "program:build": "./scripts/build-program.sh",
+    "pack": "node scripts/pack.ts",
     "format": "prettier --write \"{packages/*/{src,tests},tests,web/src}/**/*.{ts,tsx}\"",
     "format:check": "prettier --check \"{packages/*/{src,tests},tests,web/src}/**/*.{ts,tsx}\""
   },
@@ -21,6 +22,8 @@
     "@types/node": "^22.7.4",
     "@x402/core": "^2.35.0",
     "@x402/svm": "^2.35.0",
+    "esbuild": "^0.28.2",
+    "fast-check": "^5.0.1",
     "prettier": "^3.3.3",
     "tweetnacl": "^1.0.3",
     "typescript": "^5.6.3",

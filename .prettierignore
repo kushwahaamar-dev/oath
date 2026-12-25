@@ -5,3 +5,5 @@ node_modules
 dist
 build
 test-ledger
+packages/sdk/src/idl
+release

@@ -38,3 +38,4 @@ cursor_oath_project_guidelines_and_requ.md
 
 # AgentDojo eval environment
 evals/agentdojo/.venv/
+release/

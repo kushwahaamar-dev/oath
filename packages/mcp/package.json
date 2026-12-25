@@ -1,20 +1,20 @@
 {
   "name": "@oath-protocol/mcp",
-  "version": "0.2.0",
-  "description": "Model Context Protocol (MCP) server for Oath — inspect, verify, and derive Solana AI agent commitments from Claude, Cursor, or any MCP client.",
+  "version": "0.3.0",
+  "description": "An MCP server that lets an AI agent spend from an Oath purse, within the limits its owner set.",
   "type": "module",
   "bin": {
     "oath-mcp": "./dist/bin.js"
   },
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "license": "MIT",
   "scripts": {
-    "build": "tsc -b",
-    "prepack": "tsc -b"
+    "build": "tsc -b"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@oath-protocol/sandbox": "^0.3.0",
     "@oath-protocol/sdk": "^0.3.0",
-    "@solana/web3.js": "^1.95.3"
+    "@solana/web3.js": "^1.95.3",
+    "zod": "^4.6.7"
   }
 }

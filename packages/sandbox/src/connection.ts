@@ -196,6 +196,10 @@ export class SandboxConnection extends Connection {
     return rows;
   }) as unknown as Connection["getProgramAccounts"];
 
+  override async getGenesisHash(): Promise<string> {
+    return "sandbox";
+  }
+
   override async getBalance(key: PublicKey): Promise<number> {
     return Number(this.svm.getBalance(key));
   }
