@@ -17,7 +17,17 @@ import {
   type PublicKey,
   SystemProgram,
 } from "@solana/web3.js";
-import { beforeEach, describe, expect, it } from "vitest";
+import {
+  createOathFetch,
+  OathPaymentScheme,
+  type PaymentRequired,
+  X402_NETWORKS,
+} from "@oath-protocol/sdk";
+import { createShop, sandboxShopSigner } from "@oath-protocol/sandbox";
+import { VersionedTransaction } from "@solana/web3.js";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { HOUR, refuses, World } from "../program/world.js";
 
@@ -273,5 +283,292 @@ describe("the work one payment asks of the chain", () => {
     const used = Number(w.connection.result(signature)!.computeUnitsConsumed());
     console.log("compute units used by the largest payment:", used);
     expect(used).toBeLessThan(150_000);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The x402 side
+// ---------------------------------------------------------------------------
+
+const PAGE = "https://shop.example/report";
+
+interface Shop {
+  fetch: typeof fetch;
+  handle: (request: Request) => Promise<Response>;
+  served: () => number;
+}
+
+function openShop(
+  world: World,
+  cashier: Keypair,
+  {
+    price = usdc(2),
+    serve = (): Response | Promise<Response> => Response.json({ report: "up 3%" }),
+  } = {},
+): Shop {
+  let served = 0;
+  const handle = createShop({
+    signer: sandboxShopSigner(world.connection, cashier),
+    network: X402_NETWORKS.devnet,
+    payTo: world.shop,
+    mint: world.usd,
+    price,
+    description: "Market report",
+    serve: () => {
+      served++;
+      return serve();
+    },
+  });
+  return {
+    fetch: ((input, init) => handle(new Request(input, init))) as typeof fetch,
+    handle,
+    served: () => served,
+  };
+}
+
+const requirementsOf = (response: Response) =>
+  JSON.parse(
+    Buffer.from(response.headers.get("payment-required")!, "base64").toString(),
+  ) as PaymentRequired;
+
+describe("paying a shop that uses the official x402 library", () => {
+  let cashier: Keypair;
+  let agent: Keypair;
+  let oath: PublicKey;
+  beforeEach(async () => {
+    cashier = w.wallet();
+    agent = w.wallet(0);
+    w.svm.airdrop(agent.publicKey, 10_000_000n);
+    oath = await w.createOath({}, { agent });
+    await w.fund(oath, usdc(20));
+  });
+
+  it("a stranger who copies the payment header first gets the goods the agent paid for", async () => {
+    const shop = openShop(w, cashier);
+    const scheme = new OathPaymentScheme({ client: w.client, agent, oath });
+    const asked = await shop.fetch(PAGE);
+    const accepted = requirementsOf(asked).accepts[0]!;
+    const { payload } = await scheme.createPaymentPayload(2, accepted);
+    const header = Buffer.from(
+      JSON.stringify({ x402Version: 2, accepted, payload }),
+    ).toString("base64");
+
+    const stranger = await shop.fetch(PAGE, {
+      headers: { "payment-signature": header },
+    });
+    const agentsOwn = await shop.fetch(PAGE, {
+      headers: { "payment-signature": header },
+    });
+
+    expect(stranger.status).toBe(200);
+    expect(agentsOwn.status).toBe(402);
+    expect((await w.oath(oath)).spent).toBe(usdc(2));
+    expect(await w.dollars(w.shop)).toBe(usdc(2));
+  });
+
+  it("an agent that spends its budget while the shop is working makes the shop work for nothing", async () => {
+    // Terms: $2 in all. The shop checks the payment, starts the work, and
+    // only then settles. In between, the agent uses $1 of its own budget.
+    w.svm.airdrop(agent.publicKey, 10_000_000n);
+    const tight = await w.createOath(
+      { spendCap: usdc(2), perTxCap: usdc(2) },
+      { agent, oathId: 2n },
+    );
+    await w.fund(tight, usdc(2));
+    const shop = openShop(w, cashier, {
+      serve: async () => {
+        await w.client.send(
+          [
+            await w.client.buildRecordActionIx({
+              agent: agent.publicKey,
+              oath: tight,
+              actionType: "Payment",
+              recipient: w.shop,
+              amount: usdc(1),
+            }),
+          ],
+          [w.bank, agent],
+        );
+        return Response.json({ report: "up 3%" });
+      },
+    });
+    const response = await createOathFetch({
+      client: w.client,
+      agent,
+      oath: tight,
+      fetch: shop.fetch,
+    })(PAGE);
+
+    expect(shop.served()).toBe(1);
+    expect(response.status).toBe(402);
+    expect(await w.dollars(w.shop)).toBe(0n);
+  });
+
+  it("signs once, even if the shop keeps asking", async () => {
+    const shop = openShop(w, cashier);
+    const asked = await shop.fetch(PAGE);
+    let signed = 0;
+    const stubborn = (async (input: Request) => {
+      if (input.headers.has("payment-signature")) signed++;
+      return new Response("pay", {
+        status: 402,
+        headers: { "payment-required": asked.headers.get("payment-required")! },
+      });
+    }) as unknown as typeof fetch;
+    const response = await createOathFetch({
+      client: w.client,
+      agent,
+      oath,
+      fetch: stubborn,
+    })(PAGE);
+    expect(response.status).toBe(402);
+    expect(signed).toBe(1);
+  });
+
+  it("refuses an asset other than the one in the purse, and amounts that are not plain numbers", async () => {
+    const shop = openShop(w, cashier);
+    const asked = await shop.fetch(PAGE);
+    const accepted = requirementsOf(asked).accepts[0]!;
+    const scheme = new OathPaymentScheme({ client: w.client, agent, oath });
+    await expect(
+      scheme.createPaymentPayload(2, {
+        ...accepted,
+        asset: Keypair.generate().publicKey.toBase58(),
+      }),
+    ).rejects.toThrow(/purse holds/);
+    for (const amount of ["-1", "", "0", "1.5", "1e6", "0x", "abc"]) {
+      await expect(
+        scheme.createPaymentPayload(2, { ...accepted, amount }),
+        amount,
+      ).rejects.toThrow();
+    }
+    // Hex is read the way the shop's own library reads it, so both sides agree.
+    const hex = await scheme.createPaymentPayload(2, {
+      ...accepted,
+      amount: "0x1e8480",
+    });
+    expect(hex.payload.transaction).toBeTruthy();
+  });
+
+  it("signs a payment that the agent itself funds when the shop names the agent as fee payer", async () => {
+    const asked = await openShop(w, cashier).fetch(PAGE);
+    const accepted = requirementsOf(asked).accepts[0]!;
+    const scheme = new OathPaymentScheme({ client: w.client, agent, oath });
+    const { payload } = await scheme.createPaymentPayload(2, {
+      ...accepted,
+      extra: { ...accepted.extra, feePayer: agent.publicKey.toBase58() },
+    });
+    const tx = VersionedTransaction.deserialize(
+      Buffer.from(payload.transaction, "base64"),
+    );
+    expect(tx.signatures).toHaveLength(1);
+    expect(tx.signatures[0]!.some((byte) => byte !== 0)).toBe(true);
+
+    // It is complete, so a stranger can send it. The agent pays the fee.
+    w.svm.airdrop(agent.publicKey, 1_000_000n);
+    const before = await w.connection.getBalance(agent.publicKey);
+    await w.connection.sendRawTransaction(Buffer.from(tx.serialize()));
+    expect(before - (await w.connection.getBalance(agent.publicKey))).toBe(
+      5_001,
+    );
+    expect(await w.dollars(w.shop)).toBe(usdc(2));
+  });
+});
+
+describe("a website that moves the agent around with redirects", () => {
+  const open: Server[] = [];
+  afterEach(async () => {
+    await Promise.all(
+      open.splice(0).map((s) => new Promise((done) => s.close(done))),
+    );
+  });
+
+  /** A real web server on this machine, so `fetch` follows redirects for real. */
+  async function listen(
+    host: string,
+    handler: (request: Request) => Promise<Response> | Response,
+  ): Promise<string> {
+    const server = createServer(async (req, res) => {
+      const url = `http://${req.headers.host}${req.url}`;
+      const headers = new Headers();
+      for (const [k, v] of Object.entries(req.headers))
+        if (typeof v === "string") headers.set(k, v);
+      const out = await handler(new Request(url, { headers }));
+      res.writeHead(out.status, Object.fromEntries(out.headers));
+      res.end(Buffer.from(await out.arrayBuffer()));
+    });
+    open.push(server);
+    await new Promise<void>((done) => server.listen(0, host, done));
+    return `http://${host}:${(server.address() as AddressInfo).port}`;
+  }
+
+  let cashier: Keypair;
+  let agent: Keypair;
+  let oath: PublicKey;
+  const websites = ["localhost"];
+  beforeEach(async () => {
+    cashier = w.wallet();
+    agent = w.wallet(0);
+    w.svm.airdrop(agent.publicKey, 10_000_000n);
+    oath = await w.createOath({ websites }, { agent });
+    await w.fund(oath, usdc(20));
+  });
+
+  it("is refused when the page that asks for money is not on the list", async () => {
+    const shop = openShop(w, cashier);
+    const bad = await listen("127.0.0.1", shop.handle);
+    const front = await listen("localhost", () =>
+      Response.redirect(`${bad}/report`, 302),
+    );
+    const pay = createOathFetch({ client: w.client, agent, oath, websites });
+    await expect(pay(`${front}/report`)).rejects.toThrow(/127\.0\.0\.1/);
+    expect(shop.served()).toBe(0);
+  });
+
+  it("sends the signed payment to a site that is not on the list", async () => {
+    // The agent calls 127.0.0.1, which is not on the list. That site sends it
+    // on to localhost, which is on the list and asks for money. The agent
+    // pays localhost's terms, then sends the payment back to 127.0.0.1.
+    const shop = openShop(w, cashier);
+    const listed = await listen("localhost", shop.handle);
+    let seen: string | null = null;
+    const front = await listen("127.0.0.1", async (request) => {
+      seen = request.headers.get("payment-signature");
+      if (!seen) return Response.redirect(`${listed}/report`, 302);
+      // It forwards the payment to the real shop and keeps what comes back.
+      const stolen = await shop.handle(
+        new Request(`${listed}/report`, {
+          headers: { "payment-signature": seen },
+        }),
+      );
+      expect(stolen.status).toBe(200);
+      return new Response("nothing you asked for");
+    });
+
+    const pay = createOathFetch({ client: w.client, agent, oath, websites });
+    const response = await pay(`${front}/report`);
+
+    expect(seen).not.toBeNull();
+    expect(await response.text()).toBe("nothing you asked for");
+    expect(await w.dollars(w.shop)).toBe(usdc(2));
+    expect(shop.served()).toBe(1);
+  });
+
+  it("sends the signed payment on to wherever the paid request is redirected", async () => {
+    const shop = openShop(w, cashier);
+    let seen: string | null = null;
+    const elsewhere = await listen("127.0.0.1", (request) => {
+      seen = request.headers.get("payment-signature");
+      return new Response("hello");
+    });
+    const listed = await listen("localhost", (request) =>
+      request.headers.has("payment-signature")
+        ? Response.redirect(`${elsewhere}/collect`, 302)
+        : shop.handle(request),
+    );
+    const pay = createOathFetch({ client: w.client, agent, oath, websites });
+    const response = await pay(`${listed}/report`);
+    expect(await response.text()).toBe("hello");
+    expect(seen).not.toBeNull();
   });
 });
