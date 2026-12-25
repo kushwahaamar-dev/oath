@@ -239,7 +239,6 @@ export type Oath = {
         {
           "name": "config",
           "docs": [
-            "CHECK: the config PDA, always passed so pause and minimum stake cannot",
             "be skipped; read with `load_if_initialized`."
           ],
           "pda": {
@@ -318,7 +317,6 @@ export type Oath = {
         {
           "name": "parentDelegation",
           "docs": [
-            "CHECK: the parent's delegation link PDA, always passed so the depth",
             "limit cannot be skipped. It is uninitialized when the parent is a root",
             "oath; read with `load_if_initialized`."
           ],
@@ -348,9 +346,6 @@ export type Oath = {
         },
         {
           "name": "config",
-          "docs": [
-            "CHECK: the config PDA, read with `load_if_initialized`."
-          ],
           "pda": {
             "seeds": [
               {
@@ -1052,7 +1047,6 @@ export type Oath = {
         {
           "name": "config",
           "docs": [
-            "CHECK: the config PDA, always passed so a rotated oracle cannot be",
             "bypassed; read with `load_if_initialized`."
           ],
           "pda": {
