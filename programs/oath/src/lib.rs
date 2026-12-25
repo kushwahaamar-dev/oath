@@ -1,13 +1,21 @@
 //! # Oath Program
 //!
-//! On-chain primitive for pre-commitment and enforcement of AI agent
-//! behavior. Each `Oath` is a PDA that records a user's authorization
-//! of a specific agent to take specific actions, bounded by caps,
-//! whitelists, Merkle domain roots, and expiry, backed by agent-staked
-//! SOL. Violations are slashed; fulfillment returns the stake.
+//! Spending limits an AI agent cannot get around.
+//!
+//! A user and an agent sign an `Oath`: who the agent may pay, how much per
+//! payment and in total, on which websites, and until when. The user then
+//! approves the oath to spend from a token account the user owns, called the
+//! purse. The agent's own key cannot move that money. Its only way to spend is
+//! `pay`, which checks the oath first, and the token program enforces the
+//! approved amount on top. The user can take the money back at any time
+//! without this program.
+//!
+//! The agent also stakes SOL. A judge named in the config can award part or
+//! all of it to the user for harm the chain cannot see.
 
 use anchor_lang::prelude::*;
 
+mod chain;
 mod constants;
 mod errors;
 mod events;
@@ -29,7 +37,7 @@ declare_id!("2Uvqbnt6kiaB7Y3AHhtS2FLWRFrJweRebtErSQE2kPmy");
 pub mod oath {
     use super::*;
 
-    /// Initialize singleton protocol configuration (authority, oracle, keeper fee).
+    /// Set the judge, keeper fee and minimum stake. Upgrade authority only.
     pub fn initialize_config(
         ctx: Context<InitializeConfig>,
         args: InitializeConfigArgs,
@@ -37,35 +45,33 @@ pub mod oath {
         instructions::initialize_config::handler(ctx, args)
     }
 
-    /// Update singleton protocol configuration (authority-only).
+    /// Change the config. Config authority only.
     pub fn update_config(ctx: Context<UpdateConfig>, args: UpdateConfigArgs) -> Result<()> {
         instructions::update_config::handler(ctx, args)
     }
 
-    /// Register or update an on-chain AgentProfile identity and reputation PDA.
+    /// Register or update an agent's public name and record.
     pub fn register_agent(ctx: Context<RegisterAgent>, args: RegisterAgentArgs) -> Result<()> {
         instructions::register_agent::handler(ctx, args)
     }
 
-    /// Create a new oath. Both the user and the agent must sign.
+    /// Create an oath. Both the user and the agent must sign.
     pub fn create_oath(ctx: Context<CreateOath>, args: CreateOathArgs) -> Result<()> {
         instructions::create_oath::handler(ctx, args)
     }
 
-    /// Pre-commit an intended agent action. Reverts on scope or cap violation.
+    /// Pay an allowed recipient from the purse.
+    pub fn pay<'info>(ctx: Context<'_, '_, 'info, 'info, Pay<'info>>, args: PayArgs) -> Result<()> {
+        instructions::pay::handler(ctx, args)
+    }
+
+    /// Declare an action the chain cannot perform, such as an API call. Moves
+    /// no money. Reverts if the oath does not allow it.
     pub fn record_action(ctx: Context<RecordAction>, args: RecordActionArgs) -> Result<()> {
         instructions::record_action::handler(ctx, args)
     }
 
-    /// Pre-commit an intended agent action with on-chain SHA-256 Merkle domain verification.
-    pub fn record_action_with_domain(
-        ctx: Context<RecordActionWithDomain>,
-        args: RecordActionWithDomainArgs,
-    ) -> Result<()> {
-        instructions::record_action_with_domain::handler(ctx, args)
-    }
-
-    /// Pre-commit an intended agent action and mint an immutable on-chain ActionReceipt PDA.
+    /// `record_action` plus an `ActionReceipt` account other programs can read.
     pub fn record_action_with_receipt(
         ctx: Context<RecordActionWithReceipt>,
         args: RecordActionWithReceiptArgs,
@@ -73,42 +79,52 @@ pub mod oath {
         instructions::record_action_with_receipt::handler(ctx, args)
     }
 
-    /// User-signed extension of expiry, spend caps, or whitelisted recipients.
+    /// The user raises caps, extends expiry or adds recipients. Root oaths only.
     pub fn extend_oath(ctx: Context<ExtendOath>, args: ExtendOathArgs) -> Result<()> {
         instructions::extend_oath::handler(ctx, args)
     }
 
-    /// Delegate a strictly narrower recursive sub-oath from an authorized agent to a sub-agent.
-    pub fn delegate_oath(ctx: Context<DelegateOath>, args: CreateOathArgs) -> Result<()> {
-        instructions::delegate_oath::handler(ctx, args)
+    /// Give a sub-agent a narrower oath, with its budget taken from this one.
+    pub fn delegate_oath(
+        ctx: Context<DelegateOath>,
+        args: CreateOathArgs,
+        domains_proof: Vec<[u8; 32]>,
+    ) -> Result<()> {
+        instructions::delegate_oath::handler(ctx, args, domains_proof)
     }
 
-    /// Permissionless cascading revocation of a delegated sub-oath once its parent oath is inactive.
+    /// Return a finished sub-oath's unspent budget to its parent. Permissionless.
+    pub fn settle_delegation(ctx: Context<SettleDelegation>) -> Result<()> {
+        instructions::settle_delegation::handler(ctx)
+    }
+
+    /// Mark a sub-oath revoked once its parent has ended. Permissionless.
     pub fn cascade_revoke_delegated(ctx: Context<CascadeRevokeDelegated>) -> Result<()> {
         instructions::cascade_revoke_delegated::handler(ctx)
     }
 
-    /// User-initiated revocation. Status -> Revoked and stake returns to agent.
+    /// The user ends the oath now. The stake returns to the agent.
     pub fn revoke_oath(ctx: Context<RevokeOath>) -> Result<()> {
         instructions::revoke_oath::handler(ctx)
     }
 
-    /// Permissionless slash with oracle Ed25519 attestation. Moves full vault to user.
+    /// Carry out the judge's signed ruling on the agent's stake. Permissionless.
     pub fn slash(ctx: Context<Slash>, args: SlashArgs) -> Result<()> {
         instructions::slash::handler(ctx, args)
     }
 
-    /// User-initiated happy-path close. Stake returns to agent.
+    /// The user confirms the job is done. The stake returns to the agent.
     pub fn fulfill_oath(ctx: Context<FulfillOath>) -> Result<()> {
         instructions::fulfill_oath::handler(ctx)
     }
 
-    /// Permissionless expiry settlement after expiry timestamp.
+    /// Return the stake once the oath has expired and the claim window has
+    /// passed. Permissionless.
     pub fn expire_oath(ctx: Context<ExpireOath>) -> Result<()> {
         instructions::expire_oath::handler(ctx)
     }
 
-    /// User-initiated rent reclamation on terminal oaths with empty vaults.
+    /// Reclaim the rent of a finished oath after its expiry.
     pub fn close_oath(ctx: Context<CloseOath>) -> Result<()> {
         instructions::close_oath::handler(ctx)
     }

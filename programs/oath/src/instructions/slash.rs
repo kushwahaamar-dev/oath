@@ -4,19 +4,38 @@ use anchor_lang::solana_program::sysvar::instructions::{
     load_instruction_at_checked, ID as INSTRUCTIONS_SYSVAR_ID,
 };
 
-use crate::constants::{oracle_pubkey, CONFIG_SEED, VAULT_SEED};
+use crate::constants::{oracle_pubkey, AGENT_SEED, CONFIG_SEED, SLASH_DOMAIN, VAULT_SEED};
 use crate::errors::OathError;
 use crate::events::OathSlashed;
-use crate::state::{load_if_initialized, AgentProfile, Oath, OathStatus, ProtocolConfig};
+use crate::state::{bump, load_if_initialized, update_profile, Oath, OathStatus, ProtocolConfig};
 use crate::vault;
 
-/// A slash is authorized by an Ed25519 signature from the oracle
-/// over the bytes `oath_pda || violation_tx_sig`. The caller bundles
-/// an Ed25519 precompile instruction as ix[0] of the transaction; our
-/// handler introspects it via the instructions sysvar.
+/// The judge (the config's oracle key) rules off chain and signs exactly what
+/// it awards. The caller puts an Ed25519 precompile instruction with that
+/// signature at index 0 of the transaction, and this handler reads it through
+/// the instructions sysvar.
+///
+/// The program cannot see an off-chain violation. It enforces the ruling and
+/// its limits; whether the ruling is fair depends on the judge.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
 pub struct SlashArgs {
-    pub violation_tx_sig: [u8; 64],
+    /// Lamports of stake awarded to the user. The rest returns to the agent.
+    pub amount: u64,
+    /// SHA-256 of the evidence the judge ruled on, so anyone can check it later.
+    pub evidence_hash: [u8; 32],
+}
+
+/// The exact bytes the judge signs:
+/// `SLASH_DOMAIN || oath || amount (u64 LE) || evidence_hash`. The oath's
+/// address is derived from this program's id, so it cannot be reused elsewhere.
+fn slash_message(oath: &Pubkey, args: &SlashArgs) -> Vec<u8> {
+    [
+        SLASH_DOMAIN,
+        oath.as_ref(),
+        &args.amount.to_le_bytes(),
+        &args.evidence_hash,
+    ]
+    .concat()
 }
 
 #[derive(Accounts)]
@@ -26,13 +45,18 @@ pub struct Slash<'info> {
 
     #[account(
         mut,
-        has_one = user @ OathError::OathNotActive,
+        has_one = user @ OathError::UnauthorizedSigner,
+        has_one = agent @ OathError::UnauthorizedSigner,
     )]
     pub oath: Account<'info, Oath>,
 
-    /// CHECK: stake destination; pubkey pinned via `has_one = user`.
+    /// CHECK: receives the award; pinned via `has_one = user`.
     #[account(mut)]
     pub user: UncheckedAccount<'info>,
+
+    /// CHECK: receives what was not awarded; pinned via `has_one = agent`.
+    #[account(mut)]
+    pub agent: UncheckedAccount<'info>,
 
     #[account(
         mut,
@@ -51,8 +75,10 @@ pub struct Slash<'info> {
     #[account(seeds = [CONFIG_SEED], bump)]
     pub config: UncheckedAccount<'info>,
 
-    #[account(mut)]
-    pub agent_profile: Option<Account<'info, AgentProfile>>,
+    /// CHECK: the agent's profile PDA, always passed so the outcome cannot be
+    /// left off its record; updated only if it was registered.
+    #[account(mut, seeds = [AGENT_SEED, oath.agent.as_ref()], bump)]
+    pub agent_profile: UncheckedAccount<'info>,
 
     pub system_program: Program<'info, System>,
 }
@@ -61,52 +87,54 @@ pub fn handler(ctx: Context<Slash>, args: SlashArgs) -> Result<()> {
     let oath = &mut ctx.accounts.oath;
     require!(oath.status == OathStatus::Active, OathError::OathNotActive);
 
-    // Expected message = oath_pda (32) || violation_tx_sig (64).
-    let mut expected_msg = [0u8; 96];
-    expected_msg[..32].copy_from_slice(&oath.key().to_bytes());
-    expected_msg[32..].copy_from_slice(&args.violation_tx_sig);
+    let staked = ctx.accounts.stake_vault.lamports();
+    require!(
+        args.amount > 0 && args.amount <= staked,
+        OathError::InvalidSlashAmount
+    );
 
     let trusted_oracle = load_if_initialized::<ProtocolConfig>(&ctx.accounts.config)?
-        .map(|c| c.oracle_pubkey)
-        .unwrap_or_else(oracle_pubkey);
-
+        .map_or_else(oracle_pubkey, |c| c.oracle_pubkey);
+    let oath_key = oath.key();
     verify_oracle_attestation(
         &ctx.accounts.instructions_sysvar,
-        &expected_msg,
+        &slash_message(&oath_key, &args),
         &trusted_oracle,
     )?;
 
-    let to_user = ctx.accounts.stake_vault.lamports();
-    let oath_key = oath.key();
-    let vault_bump = oath.vault_bump;
-
-    vault::drain_vault(
-        &ctx.accounts.stake_vault,
-        &ctx.accounts.user.to_account_info(),
-        &ctx.accounts.system_program,
-        to_user,
-        &oath_key,
-        vault_bump,
-    )?;
-
-    oath.status = OathStatus::Slashed;
-
-    if let Some(profile) = ctx.accounts.agent_profile.as_mut() {
-        profile.assert_matches_agent(profile.key(), oath.agent, ctx.program_id)?;
-        profile.oaths_slashed = profile
-            .oaths_slashed
-            .checked_add(1)
-            .ok_or(OathError::MathOverflow)?;
-        profile.total_slashed_lamports = profile
-            .total_slashed_lamports
-            .checked_add(to_user)
-            .ok_or(OathError::MathOverflow)?;
+    // If the agent's address cannot take the rest, it goes to the user too, so
+    // an agent cannot make a ruling fail.
+    let rest = staked - args.amount;
+    let returned = if vault::can_receive(&ctx.accounts.agent, rest)? {
+        rest
+    } else {
+        0
+    };
+    let awarded = staked - returned;
+    for (to, amount) in [
+        (ctx.accounts.user.as_ref(), awarded),
+        (ctx.accounts.agent.as_ref(), returned),
+    ] {
+        vault::pay_out(
+            &ctx.accounts.stake_vault,
+            to,
+            &ctx.accounts.system_program,
+            amount,
+            oath,
+        )?;
     }
+    oath.status = OathStatus::Slashed;
+    update_profile(&ctx.accounts.agent_profile, |p| {
+        bump(&mut p.oaths_slashed, 1)?;
+        bump(&mut p.total_slashed_lamports, awarded)
+    })?;
 
     emit!(OathSlashed {
-        oath: oath.key(),
+        oath: oath_key,
         slasher: ctx.accounts.slasher.key(),
-        transferred_to_user: to_user,
+        awarded_to_user: awarded,
+        returned_to_agent: returned,
+        evidence_hash: args.evidence_hash,
     });
 
     Ok(())
@@ -133,7 +161,7 @@ pub fn handler(ctx: Context<Slash>, args: SlashArgs) -> Result<()> {
 /// ```
 fn verify_oracle_attestation(
     instructions_sysvar: &UncheckedAccount,
-    expected_msg: &[u8; 96],
+    expected_msg: &[u8],
     trusted_oracle: &Pubkey,
 ) -> Result<()> {
     let ix = load_instruction_at_checked(0, &instructions_sysvar.to_account_info())

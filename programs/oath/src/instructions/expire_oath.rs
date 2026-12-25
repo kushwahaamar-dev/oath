@@ -1,16 +1,13 @@
 use anchor_lang::prelude::*;
 
-use crate::constants::{CONFIG_SEED, VAULT_SEED};
+use crate::constants::{CLAIM_WINDOW_SECS, CONFIG_SEED, VAULT_SEED};
 use crate::errors::OathError;
 use crate::events::OathExpiredEvent;
-use crate::state::{Oath, OathStatus, ProtocolConfig};
+use crate::state::{load_if_initialized, Oath, OathStatus, ProtocolConfig};
 use crate::vault;
 
-/// Keeper fee (in lamports) paid from the vault to whoever calls
-/// `expire_oath`. Parameterized as a constant for v1; migrate to a
-/// per-oath configurable fee once we have a fee-policy account.
-pub const KEEPER_FEE_LAMPORTS: u64 = 0;
-
+/// Anyone can return the stake to the agent once the oath has expired and the
+/// judge's claim window has passed. The caller earns the configured fee.
 #[derive(Accounts)]
 pub struct ExpireOath<'info> {
     #[account(mut)]
@@ -18,7 +15,7 @@ pub struct ExpireOath<'info> {
 
     #[account(
         mut,
-        has_one = agent @ OathError::OathNotActive,
+        has_one = agent @ OathError::UnauthorizedSigner,
     )]
     pub oath: Account<'info, Oath>,
 
@@ -33,11 +30,9 @@ pub struct ExpireOath<'info> {
     )]
     pub stake_vault: SystemAccount<'info>,
 
-    #[account(
-        seeds = [CONFIG_SEED],
-        bump = config.bump,
-    )]
-    pub config: Option<Account<'info, ProtocolConfig>>,
+    /// CHECK: the config PDA, read with `load_if_initialized`.
+    #[account(seeds = [CONFIG_SEED], bump)]
+    pub config: UncheckedAccount<'info>,
 
     pub system_program: Program<'info, System>,
 }
@@ -48,42 +43,29 @@ pub fn handler(ctx: Context<ExpireOath>) -> Result<()> {
 
     let now = Clock::get()?.unix_timestamp;
     require!(now >= oath.expiry, OathError::OathNotExpired);
+    require!(
+        now >= oath.expiry.saturating_add(CLAIM_WINDOW_SECS),
+        OathError::ClaimWindowOpen
+    );
 
     let vault_balance = ctx.accounts.stake_vault.lamports();
-    let configured_fee = ctx
-        .accounts
-        .config
-        .as_ref()
-        .map(|c| c.keeper_fee_lamports)
-        .unwrap_or(KEEPER_FEE_LAMPORTS);
-    let keeper_fee = configured_fee.min(vault_balance);
+    let keeper_fee = load_if_initialized::<ProtocolConfig>(&ctx.accounts.config)?
+        .map_or(0, |c| c.keeper_fee_lamports)
+        .min(vault_balance);
     let to_agent = vault_balance.saturating_sub(keeper_fee);
 
-    let oath_key = oath.key();
-    let vault_bump = oath.vault_bump;
-
-    if to_agent > 0 {
-        vault::drain_vault(
+    for (to, amount) in [
+        (ctx.accounts.agent.as_ref(), to_agent),
+        (ctx.accounts.keeper.as_ref(), keeper_fee),
+    ] {
+        vault::pay_out(
             &ctx.accounts.stake_vault,
-            &ctx.accounts.agent.to_account_info(),
+            to,
             &ctx.accounts.system_program,
-            to_agent,
-            &oath_key,
-            vault_bump,
+            amount,
+            oath,
         )?;
     }
-
-    if keeper_fee > 0 {
-        vault::drain_vault(
-            &ctx.accounts.stake_vault,
-            &ctx.accounts.keeper.to_account_info(),
-            &ctx.accounts.system_program,
-            keeper_fee,
-            &oath_key,
-            vault_bump,
-        )?;
-    }
-
     oath.status = OathStatus::Expired;
 
     emit!(OathExpiredEvent {

@@ -5,7 +5,7 @@ pub enum OathError {
     #[msg("Action type is not in this oath's allowed list.")]
     UnauthorizedActionType,
 
-    #[msg("Recipient is not in this oath's whitelist.")]
+    #[msg("Recipient is not on this oath's list.")]
     RecipientNotAllowed,
 
     #[msg("Requested amount exceeds the per-transaction cap.")]
@@ -56,12 +56,6 @@ pub enum OathError {
     #[msg("Allowlists must not contain duplicate entries.")]
     DuplicateAllowlistEntry,
 
-    #[msg("Domain set does not match the hash committed at creation.")]
-    DomainSetMismatch,
-
-    #[msg("Domain is not in this oath's committed set.")]
-    DomainNotAllowed,
-
     #[msg("Signer is not authorized for this account.")]
     UnauthorizedSigner,
 
@@ -80,7 +74,7 @@ pub enum OathError {
     #[msg("Merkle proof exceeds maximum depth.")]
     MerkleProofTooDeep,
 
-    #[msg("Extension parameters must strictly expand expiry or caps.")]
+    #[msg("An extension can only raise limits, and must change something.")]
     InvalidExtension,
 
     #[msg("Delegated sub-oath exceeds parent oath scope, budget, or expiry.")]
@@ -91,9 +85,6 @@ pub enum OathError {
 
     #[msg("Oath must be in a terminal state before closing.")]
     OathNotTerminal,
-
-    #[msg("Stake vault must be empty before closing oath.")]
-    VaultNotEmpty,
 
     #[msg("Agent name exceeds maximum length.")]
     AgentNameTooLong,
@@ -113,6 +104,35 @@ pub enum OathError {
     #[msg("Receipt sequence number does not match oath.action_count + 1.")]
     InvalidReceiptSequence,
 
-    #[msg("Provided AgentProfile PDA does not match the oath's agent.")]
-    InvalidAgentProfile,
+    #[msg("Stake cannot be returned until the claim window after expiry has passed.")]
+    ClaimWindowOpen,
+
+    #[msg("A delegated oath cannot be extended; its limits come from its parent.")]
+    DelegatedOath,
+
+    #[msg(
+        "An oath can only be closed after its expiry, and a delegated oath must be settled first."
+    )]
+    OathStillReferenced,
+
+    #[msg("Only the program's upgrade authority can initialize the config.")]
+    NotUpgradeAuthority,
+
+    #[msg("The accounts passed do not form a delegation chain above this oath.")]
+    BrokenDelegationChain,
+
+    #[msg("The purse must be a token account owned by the user who signed the root oath.")]
+    WrongPurseOwner,
+
+    #[msg("The user has not approved this oath to spend from the purse.")]
+    PurseNotApproved,
+
+    #[msg("An oath above this one is no longer active.")]
+    ParentOathInactive,
+
+    #[msg("Slash amount must be positive and no larger than the stake.")]
+    InvalidSlashAmount,
+
+    #[msg("The delegated oath is still active, so its budget cannot be settled yet.")]
+    DelegationStillActive,
 }

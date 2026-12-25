@@ -1,9 +1,9 @@
 use anchor_lang::prelude::*;
 
-use crate::constants::MAX_ALLOWED_RECIPIENTS;
+use crate::constants::{DELEGATION_SEED, MAX_ALLOWED_RECIPIENTS};
 use crate::errors::OathError;
 use crate::events::OathExtended;
-use crate::state::{Oath, OathStatus};
+use crate::state::{load_if_initialized, DelegationLink, Oath, OathStatus};
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
 pub struct ExtendOathArgs {
@@ -22,9 +22,19 @@ pub struct ExtendOath<'info> {
         has_one = user @ OathError::UnauthorizedSigner,
     )]
     pub oath: Account<'info, Oath>,
+
+    /// CHECK: this oath's delegation link. It must not exist: the `user` of a
+    /// sub-oath is the parent's agent, who must not be able to raise limits
+    /// that came from the parent.
+    #[account(seeds = [DELEGATION_SEED, oath.key().as_ref()], bump)]
+    pub delegation_link: UncheckedAccount<'info>,
 }
 
 pub fn handler(ctx: Context<ExtendOath>, args: ExtendOathArgs) -> Result<()> {
+    require!(
+        load_if_initialized::<DelegationLink>(&ctx.accounts.delegation_link)?.is_none(),
+        OathError::DelegatedOath
+    );
     let oath = &mut ctx.accounts.oath;
     require!(oath.status == OathStatus::Active, OathError::OathNotActive);
 
@@ -42,10 +52,7 @@ pub fn handler(ctx: Context<ExtendOath>, args: ExtendOathArgs) -> Result<()> {
     }
 
     if let Some(new_spend_cap) = args.new_spend_cap {
-        require!(
-            new_spend_cap >= oath.spend_cap,
-            OathError::InvalidExtension
-        );
+        require!(new_spend_cap >= oath.spend_cap, OathError::InvalidExtension);
         oath.spend_cap = new_spend_cap;
         changed = true;
     }

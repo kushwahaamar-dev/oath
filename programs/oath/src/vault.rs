@@ -2,38 +2,54 @@ use anchor_lang::prelude::*;
 use anchor_lang::system_program;
 
 use crate::constants::VAULT_SEED;
+use crate::state::Oath;
 
-/// Move `amount` lamports out of the oath's stake vault PDA (owned by
-/// the System Program) into `destination`, signed by the vault PDA.
-///
-/// Using `invoke_signed(system_program::transfer)` is the canonical
-/// way to spend from a system-owned PDA: the runtime permits the
-/// transfer because we supply the vault's PDA seeds and the vault
-/// holds zero bytes of data.
-pub fn drain_vault<'info>(
+/// Send lamports out of an oath's stake vault, signed by the vault's PDA.
+pub fn pay_out<'info>(
     vault: &SystemAccount<'info>,
-    destination: &AccountInfo<'info>,
+    to: &AccountInfo<'info>,
     system_program: &Program<'info, System>,
     amount: u64,
-    oath_key: &Pubkey,
-    vault_bump: u8,
+    oath: &Account<'info, Oath>,
 ) -> Result<()> {
     if amount == 0 {
         return Ok(());
     }
+    system_program::transfer(
+        CpiContext::new_with_signer(
+            system_program.to_account_info(),
+            system_program::Transfer {
+                from: vault.to_account_info(),
+                to: to.clone(),
+            },
+            &[&[VAULT_SEED, oath.key().as_ref(), &[oath.vault_bump]]],
+        ),
+        amount,
+    )
+}
 
-    let oath_key_bytes = oath_key.to_bytes();
-    let bump_slice = [vault_bump];
-    let seeds: [&[u8]; 3] = [VAULT_SEED, oath_key_bytes.as_ref(), bump_slice.as_ref()];
-    let signer_seeds: &[&[&[u8]]] = &[&seeds];
+/// Send an ended oath's stake back to its agent and report how much moved.
+///
+/// If the agent's address cannot take it, the stake stays in the vault and
+/// goes to the user when they close the oath. Failing instead would let an
+/// agent block its own revocation.
+pub fn return_stake<'info>(
+    vault: &SystemAccount<'info>,
+    agent: &AccountInfo<'info>,
+    system_program: &Program<'info, System>,
+    oath: &Account<'info, Oath>,
+) -> Result<u64> {
+    let stake = vault.lamports();
+    if !can_receive(agent, stake)? {
+        return Ok(0);
+    }
+    pay_out(vault, agent, system_program, stake, oath)?;
+    Ok(stake)
+}
 
-    let cpi_ctx = CpiContext::new_with_signer(
-        system_program.to_account_info(),
-        system_program::Transfer {
-            from: vault.to_account_info(),
-            to: destination.to_account_info(),
-        },
-        signer_seeds,
-    );
-    system_program::transfer(cpi_ctx, amount)
+/// The runtime fails any transaction that sends lamports to a program, or
+/// that leaves an account with less than its rent.
+pub fn can_receive(to: &AccountInfo, amount: u64) -> Result<bool> {
+    let least = Rent::get()?.minimum_balance(to.data_len());
+    Ok(!to.executable && to.lamports().saturating_add(amount) >= least)
 }

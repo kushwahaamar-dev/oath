@@ -1,9 +1,9 @@
 use anchor_lang::prelude::*;
 
-use crate::constants::{MAX_DOMAIN_LEN, MAX_MERKLE_PROOF_LEN, RECEIPT_SEED};
+use crate::constants::RECEIPT_SEED;
 use crate::errors::OathError;
 use crate::events::ActionReceiptCreated;
-use crate::merkle::{domain_leaf, verify_merkle_proof};
+use crate::merkle::check_domain;
 use crate::state::{ActionReceipt, ActionType, Oath};
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
@@ -51,35 +51,19 @@ pub fn handler(
     let oath = &mut ctx.accounts.oath;
     let now = Clock::get()?.unix_timestamp;
 
-    let new_spent = oath.validate_action_scope(now, args.action_type, args.recipient, args.amount)?;
+    let new_spent =
+        oath.validate_action_scope(now, args.action_type, args.recipient, args.amount)?;
 
     let next_seq = oath
         .action_count
         .checked_add(1)
         .ok_or(OathError::MathOverflow)?;
-    require!(args.expected_seq == next_seq, OathError::InvalidReceiptSequence);
-
     require!(
-        args.domain.len() <= MAX_DOMAIN_LEN,
-        OathError::DomainTooLong
-    );
-    require!(
-        args.merkle_proof.len() <= MAX_MERKLE_PROOF_LEN,
-        OathError::MerkleProofTooDeep
+        args.expected_seq == next_seq,
+        OathError::InvalidReceiptSequence
     );
 
-    let leaf = if args.domain.is_empty() {
-        [0u8; 32]
-    } else {
-        domain_leaf(&args.domain)
-    };
-    if oath.allowed_domains_hash != [0u8; 32] {
-        require!(!args.domain.is_empty(), OathError::InvalidDomainProof);
-        require!(
-            verify_merkle_proof(leaf, &args.merkle_proof, oath.allowed_domains_hash),
-            OathError::InvalidDomainProof
-        );
-    }
+    let leaf = check_domain(oath.allowed_domains_hash, &args.domain, &args.merkle_proof)?;
 
     oath.spent = new_spent;
     oath.action_count = next_seq;

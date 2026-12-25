@@ -1,9 +1,9 @@
 use anchor_lang::prelude::*;
 
-use crate::constants::VAULT_SEED;
+use crate::constants::{AGENT_SEED, VAULT_SEED};
 use crate::errors::OathError;
 use crate::events::OathRevoked;
-use crate::state::{AgentProfile, Oath, OathStatus};
+use crate::state::{bump, update_profile, Oath, OathStatus};
 use crate::vault;
 
 #[derive(Accounts)]
@@ -12,8 +12,8 @@ pub struct RevokeOath<'info> {
 
     #[account(
         mut,
-        has_one = user @ OathError::OathNotActive,
-        has_one = agent @ OathError::OathNotActive,
+        has_one = user @ OathError::UnauthorizedSigner,
+        has_one = agent @ OathError::UnauthorizedSigner,
     )]
     pub oath: Account<'info, Oath>,
 
@@ -29,8 +29,10 @@ pub struct RevokeOath<'info> {
     )]
     pub stake_vault: SystemAccount<'info>,
 
-    #[account(mut)]
-    pub agent_profile: Option<Account<'info, AgentProfile>>,
+    /// CHECK: the agent's profile PDA, always passed so the outcome cannot be
+    /// left off its record; updated only if it was registered.
+    #[account(mut, seeds = [AGENT_SEED, oath.agent.as_ref()], bump)]
+    pub agent_profile: UncheckedAccount<'info>,
 
     pub system_program: Program<'info, System>,
 }
@@ -39,35 +41,22 @@ pub fn handler(ctx: Context<RevokeOath>) -> Result<()> {
     let oath = &mut ctx.accounts.oath;
     require!(oath.status == OathStatus::Active, OathError::OathNotActive);
 
-    let to_return = ctx.accounts.stake_vault.lamports();
-    let oath_key = oath.key();
-    let vault_bump = oath.vault_bump;
-
-    vault::drain_vault(
+    let returned = vault::return_stake(
         &ctx.accounts.stake_vault,
-        &ctx.accounts.agent.to_account_info(),
+        &ctx.accounts.agent,
         &ctx.accounts.system_program,
-        to_return,
-        &oath_key,
-        vault_bump,
+        oath,
     )?;
-
-    // INVARIANT: status transitions are one-way. We set the terminal
-    // state after the transfer so a failed CPI rolls everything back.
     oath.status = OathStatus::Revoked;
 
-    if let Some(profile) = ctx.accounts.agent_profile.as_mut() {
-        profile.assert_matches_agent(profile.key(), oath.agent, ctx.program_id)?;
-        profile.oaths_revoked = profile
-            .oaths_revoked
-            .checked_add(1)
-            .ok_or(OathError::MathOverflow)?;
-    }
+    update_profile(&ctx.accounts.agent_profile, |p| {
+        bump(&mut p.oaths_revoked, 1)
+    })?;
 
     emit!(OathRevoked {
         oath: oath.key(),
         user: oath.user,
-        returned_to_agent: to_return,
+        returned_to_agent: returned,
     });
 
     Ok(())

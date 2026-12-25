@@ -31,7 +31,10 @@ pub struct RegisterAgent<'info> {
 }
 
 pub fn handler(ctx: Context<RegisterAgent>, args: RegisterAgentArgs) -> Result<()> {
-    require!(args.name.len() <= MAX_AGENT_NAME_LEN, OathError::AgentNameTooLong);
+    require!(
+        args.name.len() <= MAX_AGENT_NAME_LEN,
+        OathError::AgentNameTooLong
+    );
     require!(
         args.metadata_uri.len() <= MAX_METADATA_URI_LEN,
         OathError::MetadataUriTooLong

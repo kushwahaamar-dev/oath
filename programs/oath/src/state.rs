@@ -1,8 +1,8 @@
 use anchor_lang::prelude::*;
 
 use crate::constants::{
-    AGENT_SEED, MAX_AGENT_NAME_LEN, MAX_ALLOWED_ACTION_TYPES, MAX_ALLOWED_RECIPIENTS,
-    MAX_METADATA_URI_LEN, MAX_PURPOSE_URI_LEN,
+    MAX_AGENT_NAME_LEN, MAX_ALLOWED_ACTION_TYPES, MAX_ALLOWED_RECIPIENTS, MAX_METADATA_URI_LEN,
+    MAX_PURPOSE_URI_LEN,
 };
 use crate::errors::OathError;
 
@@ -172,19 +172,25 @@ pub struct AgentProfile {
     pub bump: u8,
 }
 
-impl AgentProfile {
-    pub fn assert_matches_agent(
-        &self,
-        profile_key: Pubkey,
-        agent: Pubkey,
-        program_id: &Pubkey,
-    ) -> Result<()> {
-        let (expected_pda, _) =
-            Pubkey::find_program_address(&[AGENT_SEED, agent.as_ref()], program_id);
-        require_keys_eq!(profile_key, expected_pda, OathError::InvalidAgentProfile);
-        require_keys_eq!(self.agent, agent, OathError::InvalidAgentProfile);
-        Ok(())
-    }
+/// Updates the agent's public record, if it ever registered one. The profile
+/// address is always passed, so nobody can leave a slash off the record.
+pub fn update_profile(
+    info: &AccountInfo,
+    change: impl FnOnce(&mut AgentProfile) -> Option<()>,
+) -> Result<()> {
+    let Some(mut profile) = load_if_initialized::<AgentProfile>(info)? else {
+        return Ok(());
+    };
+    change(&mut profile).ok_or(OathError::MathOverflow)?;
+    let mut data = info.try_borrow_mut_data()?;
+    let mut writer: &mut [u8] = &mut data;
+    profile.try_serialize(&mut writer)
+}
+
+/// Adds to a counter, or returns `None` on overflow.
+pub fn bump(counter: &mut u64, by: u64) -> Option<()> {
+    *counter = counter.checked_add(by)?;
+    Some(())
 }
 
 /// Cryptographic link between a parent oath and a delegated sub-oath.

@@ -18,11 +18,7 @@ pub const MAX_ALLOWED_ACTION_TYPES: usize = 8;
 
 pub const MAX_ALLOWED_RECIPIENTS: usize = 16;
 
-/// Longest single domain the program will accept on `record_action`.
 pub const MAX_DOMAIN_LEN: usize = 253;
-
-/// Longest canonical domain set (`sorted.join(",")`) accepted on `record_action`.
-pub const MAX_DOMAIN_SET_LEN: usize = 2048;
 
 pub const MAX_AGENT_NAME_LEN: usize = 64;
 
@@ -40,13 +36,24 @@ pub const MAX_KEEPER_FEE_LAMPORTS: u64 = 10_000_000;
 /// Domain leaf prefix for SHA-256 Merkle hashing (prevents second-preimage attacks).
 pub const DOMAIN_LEAF_PREFIX: &[u8] = b"oath:domain:";
 
+/// After expiry the judge still has this long to rule before the stake can go
+/// back to the agent. The user can release it sooner with `fulfill_oath`.
+pub const CLAIM_WINDOW_SECS: i64 = 24 * 60 * 60;
+
+/// First bytes of every message the judge signs, so a signature made for
+/// anything else can never be replayed as a slash.
+pub const SLASH_DOMAIN: &[u8] = b"oath:slash:v1";
+
 /// Default oracle pubkey authorized to attest slash violations when no
 /// `ProtocolConfig` account is initialized.
 pub const ORACLE_PUBKEY_BYTES: [u8; 32] = [
-    141, 112, 112, 161, 70, 208, 14, 75, 252, 241, 108, 130, 239, 140, 80, 180,
-    175, 95, 1, 190, 160, 230, 133, 137, 24, 6, 40, 74, 233, 252, 228, 218,
+    141, 112, 112, 161, 70, 208, 14, 75, 252, 241, 108, 130, 239, 140, 80, 180, 175, 95, 1, 190,
+    160, 230, 133, 137, 24, 6, 40, 74, 233, 252, 228, 218,
 ];
 
 pub fn oracle_pubkey() -> Pubkey {
     Pubkey::new_from_array(ORACLE_PUBKEY_BYTES)
 }
+
+/// The loader that owns upgradeable programs on every Solana cluster.
+pub const UPGRADEABLE_LOADER_ID: Pubkey = pubkey!("BPFLoaderUpgradeab1e11111111111111111111111");

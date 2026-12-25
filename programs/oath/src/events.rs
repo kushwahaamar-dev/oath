@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-use crate::state::ActionType;
+use crate::state::{ActionType, Oath};
 
 #[event]
 pub struct OathCreated {
@@ -15,18 +15,24 @@ pub struct OathCreated {
     pub purpose_hash: [u8; 32],
 }
 
-#[event]
-pub struct ActionRecorded {
-    pub oath: Pubkey,
-    pub seq: u32,
-    pub action_type: ActionType,
-    pub recipient: Pubkey,
-    pub amount: u64,
-    pub spent_after: u64,
+impl OathCreated {
+    pub fn new(key: Pubkey, oath: &Oath) -> Self {
+        Self {
+            oath: key,
+            user: oath.user,
+            agent: oath.agent,
+            oath_id: oath.oath_id,
+            spend_cap: oath.spend_cap,
+            per_tx_cap: oath.per_tx_cap,
+            stake_amount: oath.stake_amount,
+            expiry: oath.expiry,
+            purpose_hash: oath.purpose_hash,
+        }
+    }
 }
 
 #[event]
-pub struct DomainActionRecorded {
+pub struct ActionRecorded {
     pub oath: Pubkey,
     pub seq: u32,
     pub action_type: ActionType,
@@ -37,12 +43,22 @@ pub struct DomainActionRecorded {
 }
 
 #[event]
-pub struct ActionRejected {
+pub struct PaymentMade {
     pub oath: Pubkey,
-    pub action_type: ActionType,
+    pub root_oath: Pubkey,
+    pub seq: u32,
     pub recipient: Pubkey,
+    pub mint: Pubkey,
     pub amount: u64,
-    pub reason: u32,
+    pub spent_after: u64,
+    pub domain_hash: [u8; 32],
+}
+
+#[event]
+pub struct DelegationSettled {
+    pub parent_oath: Pubkey,
+    pub child_oath: Pubkey,
+    pub returned_budget: u64,
 }
 
 #[event]
@@ -56,7 +72,9 @@ pub struct OathRevoked {
 pub struct OathSlashed {
     pub oath: Pubkey,
     pub slasher: Pubkey,
-    pub transferred_to_user: u64,
+    pub awarded_to_user: u64,
+    pub returned_to_agent: u64,
+    pub evidence_hash: [u8; 32],
 }
 
 #[event]

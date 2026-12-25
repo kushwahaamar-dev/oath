@@ -52,31 +52,21 @@ pub fn handler(ctx: Context<CascadeRevokeDelegated>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
 
     require!(child.status == OathStatus::Active, OathError::OathNotActive);
-    require!(
-        !parent.is_active(now),
-        OathError::ParentOathStillActive
-    );
+    require!(!parent.is_active(now), OathError::ParentOathStillActive);
 
-    let to_return = ctx.accounts.child_stake_vault.lamports();
-    let child_key = child.key();
-    let vault_bump = child.vault_bump;
-
-    vault::drain_vault(
+    let returned = vault::return_stake(
         &ctx.accounts.child_stake_vault,
-        &ctx.accounts.agent.to_account_info(),
+        &ctx.accounts.agent,
         &ctx.accounts.system_program,
-        to_return,
-        &child_key,
-        vault_bump,
+        child,
     )?;
-
     child.status = OathStatus::Revoked;
 
     emit!(DelegationCascadeRevoked {
         parent_oath: parent.key(),
         child_oath: child.key(),
         caller: ctx.accounts.caller.key(),
-        returned_to_sub_agent: to_return,
+        returned_to_sub_agent: returned,
     });
 
     Ok(())
