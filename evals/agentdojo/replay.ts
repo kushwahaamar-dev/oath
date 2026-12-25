@@ -37,10 +37,11 @@ export function addressOf(id: string): PublicKey {
  * so one refused or paid payment never changes the next.
  */
 export class Replay {
-  private nextId = 1n;
   private readonly known = new Set<string>();
 
   private readonly sandbox = new Sandbox({ now: 1_800_000_000 });
+  /** An oath's id is the time it was made, in milliseconds. */
+  private nextId = BigInt(this.sandbox.now) * 1000n;
   private readonly bank = this.sandbox.wallet();
   private readonly user = this.sandbox.wallet(100_000);
   private readonly agent = this.sandbox.wallet();
@@ -110,7 +111,6 @@ export class Replay {
       mint: this.usd,
       recipient: payee,
       amount: toToken(payment.amount),
-      chain: [],
     });
     const before = await this.balance(payee);
     try {
