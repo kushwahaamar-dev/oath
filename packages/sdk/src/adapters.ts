@@ -5,12 +5,11 @@ import {
   type GuardedExecutionResult,
   type OathGuardTransport,
 } from "./guard.js";
-import { verifyX402OathRequest } from "./x402.js";
-import type { ActionIntent, OathAccountView } from "./types.js";
+import type { ActionIntent } from "./types.js";
 
 /**
- * Drop-in adapter for Vercel AI SDK tools (`{ description, parameters, execute }`).
- * Wraps `execute` so Solana `record_action` MUST confirm before the tool runs.
+ * A Vercel AI SDK tool (`{ description, parameters, execute }`) that runs only
+ * after its action is recorded under the oath.
  */
 export function createVercelAiOathTool<TSchema, TInput, TOutput>(config: {
   description: string;
@@ -44,8 +43,8 @@ export interface GuardedToolSpec<TInput = any, TOutput = any> {
 }
 
 /**
- * Drop-in tool dispatcher for OpenAI, Gemini, or Anthropic function calling.
- * Routes every named tool call through fail-closed Oath enforcement.
+ * Runs function calls from any model API by name, each one only after its
+ * action is recorded under the oath.
  */
 export function createGuardedToolDispatcher(config: {
   transport: OathGuardTransport;
@@ -81,45 +80,5 @@ export function createGuardedToolDispatcher(config: {
       }
       return fn(args);
     },
-  };
-}
-
-/**
- * Framework-agnostic Web Fetch API gate for Next.js Route Handlers, Hono,
- * Cloudflare Workers, and Bun servers.
- *
- * Returns a `Response` (402 or 403) if the request fails Oath verification,
- * or `{ ok: true, oath, oathPda, oathTx }` if authorized.
- */
-export function createHttpOathGate(config: {
-  fetchOath: (oathPda: PublicKey) => Promise<OathAccountView | null>;
-  expectedIntent?: (req: Request) => Partial<ActionIntent> | undefined;
-}) {
-  return async (
-    req: Request,
-  ): Promise<
-    | { ok: true; oath: OathAccountView; oathPda: string; oathTx?: string }
-    | { ok: false; response: Response }
-  > => {
-    const verdict = await verifyX402OathRequest({
-      headers: req.headers,
-      fetchOath: config.fetchOath,
-      expectedIntent: config.expectedIntent?.(req),
-    });
-
-    if (!verdict.ok) {
-      return {
-        ok: false,
-        response: new Response(
-          JSON.stringify({ error: verdict.message, code: verdict.code }),
-          {
-            status: verdict.status,
-            headers: { "content-type": "application/json" },
-          },
-        ),
-      };
-    }
-
-    return verdict;
   };
 }

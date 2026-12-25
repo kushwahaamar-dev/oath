@@ -1,18 +1,22 @@
 import type { PublicKey } from "@solana/web3.js";
 
+import { OATH_IDL } from "./idl.js";
 import { verifyActionScope } from "./scope.js";
 import type { ActionIntent, OathAccountView, OathErrorCode } from "./types.js";
 
+export type OathViolationCode = OathErrorCode | "UnknownError";
+
 export class OathViolationError extends Error {
-  readonly code: OathErrorCode | "UnknownError";
+  readonly code: OathViolationCode;
   readonly oathPda: string;
-  readonly intent: ActionIntent;
+  /** Missing when the tool call could not be read as an action at all. */
+  readonly intent?: ActionIntent;
 
   constructor(params: {
-    code: OathErrorCode | "UnknownError";
+    code: OathViolationCode;
     message: string;
     oathPda: string;
-    intent: ActionIntent;
+    intent?: ActionIntent;
   }) {
     super(params.message);
     this.name = "OathViolationError";
@@ -37,15 +41,13 @@ export interface GuardedExecutionResult<TOutput> {
 }
 
 /**
- * Fail-closed middleware that wraps any AI agent tool (LangChain, Vercel AI SDK,
- * Solana Agent Kit, MCP, Gemini/OpenAI tool calls).
+ * Wrap a tool so it runs only after its action is recorded under the oath.
+ * If the oath does not allow the action, or the chain cannot be reached, the
+ * tool does not run and this throws an `OathViolationError`.
  *
- * Guarantees:
- *   1. Pre-flight scope check against live on-chain Oath state.
- *   2. On-chain `record_action` (or `record_action_with_domain`) MUST confirm
- *      before `toolFn` is ever invoked.
- *   3. Any scope violation or RPC rejection aborts execution and throws
- *      `OathViolationError` without calling `toolFn`.
+ * Recording counts against the budget even if the tool then fails. It also
+ * depends on the agent's code going through this wrapper. To protect money
+ * from an agent that might not, use a purse (`pay`).
  */
 export function withOathGuard<TInput, TOutput>(options: {
   transport: OathGuardTransport;
@@ -54,71 +56,69 @@ export function withOathGuard<TInput, TOutput>(options: {
   toolFn: (input: TInput, onChainTx: string) => Promise<TOutput>;
   skipPreflightCheck?: boolean;
 }): (input: TInput) => Promise<GuardedExecutionResult<TOutput>> {
-  return async (input: TInput): Promise<GuardedExecutionResult<TOutput>> => {
-    const intent = options.extractIntent(input);
-    const oathPdaStr = options.oathPda.toBase58();
+  const { transport, oathPda, extractIntent, toolFn, skipPreflightCheck } =
+    options;
+  return async (input) => {
+    let intent: ActionIntent | undefined;
+    const violation = (code: OathViolationCode, message: string) =>
+      new OathViolationError({
+        code,
+        message,
+        oathPda: oathPda.toBase58(),
+        intent,
+      });
 
-    if (!options.skipPreflightCheck) {
-      const oath = await options.transport.fetchOath(options.oathPda);
+    try {
+      intent = extractIntent(input);
+    } catch (err) {
+      throw violation(
+        "UnknownError",
+        `Could not read the action: ${messageOf(err)}`,
+      );
+    }
+
+    if (!skipPreflightCheck) {
+      const oath = await transport.fetchOath(oathPda);
       if (!oath) {
-        throw new OathViolationError({
-          code: "OathNotActive",
-          message: `Oath account ${oathPdaStr} does not exist on-chain.`,
-          oathPda: oathPdaStr,
-          intent,
-        });
+        throw violation(
+          "OathNotActive",
+          `Oath ${oathPda.toBase58()} does not exist on chain.`,
+        );
       }
-
       const check = verifyActionScope(oath, intent);
-      if (!check.allowed) {
-        throw new OathViolationError({
-          code: check.code,
-          message: check.reason,
-          oathPda: oathPdaStr,
-          intent,
-        });
-      }
+      if (!check.allowed) throw violation(check.code, check.reason);
     }
 
     let signature: string;
     try {
-      signature = await options.transport.recordAction({
-        oathPda: options.oathPda,
-        intent,
-      });
+      signature = await transport.recordAction({ oathPda, intent });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      const matchedCode = extractOathErrorCode(msg);
-      throw new OathViolationError({
-        code: matchedCode,
-        message: `On-chain record_action reverted: ${msg}`,
-        oathPda: oathPdaStr,
-        intent,
-      });
+      const message = messageOf(err);
+      throw violation(
+        errorCodeIn(message) ?? "UnknownError",
+        `The program refused the action: ${message}`,
+      );
     }
 
-    const output = await options.toolFn(input, signature);
-    return { output, signature, oathPda: oathPdaStr };
+    return {
+      output: await toolFn(input, signature),
+      signature,
+      oathPda: oathPda.toBase58(),
+    };
   };
 }
 
-const KNOWN_CODES: OathErrorCode[] = [
-  "UnauthorizedActionType",
-  "RecipientNotAllowed",
-  "PerTxCapExceeded",
-  "SpendCapExceeded",
-  "OathExpired",
-  "OathNotActive",
-  "ZeroAmount",
-  "DomainSetMismatch",
-  "DomainNotAllowed",
-  "InvalidDomainProof",
-  "UnauthorizedSigner",
-];
+const messageOf = (err: unknown) =>
+  err instanceof Error ? err.message : String(err);
 
-function extractOathErrorCode(message: string): OathErrorCode | "UnknownError" {
-  for (const code of KNOWN_CODES) {
-    if (message.includes(code)) return code;
-  }
-  return "UnknownError";
+const ERRORS = OATH_IDL.errors.map((e) => ({
+  name: (e.name[0]!.toUpperCase() + e.name.slice(1)) as OathErrorCode,
+  hex: `custom program error: 0x${e.code.toString(16)}`,
+}));
+
+/** Find the program's error in a failed transaction's message or logs. */
+export function errorCodeIn(text: string): OathErrorCode | undefined {
+  return ERRORS.find(
+    (e) => text.includes(`Error Code: ${e.name}.`) || text.includes(e.hex),
+  )?.name;
 }

@@ -1,3 +1,5 @@
+import { sha256 } from "@noble/hashes/sha2";
+import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { PublicKey } from "@solana/web3.js";
 
 import {
@@ -85,5 +87,26 @@ export function deriveActionReceiptPda(
   return PublicKey.findProgramAddressSync(
     [RECEIPT_SEED, oathPda.toBuffer(), seqBuf],
     programId,
+  );
+}
+
+/** The seed that ties a purse's address to its oath. */
+export function purseSeed(oath: PublicKey): string {
+  return oath.toBase58().slice(0, 32);
+}
+
+/**
+ * Where an oath's purse lives: a token account that `user` owns, at an address
+ * anyone can work out from the user and the oath.
+ */
+export function derivePurse(user: PublicKey, oath: PublicKey): PublicKey {
+  return new PublicKey(
+    sha256(
+      Buffer.concat([
+        user.toBuffer(),
+        Buffer.from(purseSeed(oath)),
+        TOKEN_PROGRAM_ID.toBuffer(),
+      ]),
+    ),
   );
 }

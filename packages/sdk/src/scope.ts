@@ -1,18 +1,16 @@
 import { PublicKey } from "@solana/web3.js";
 
+import { MAX_DOMAIN_LEN, MAX_MERKLE_PROOF_LEN } from "./constants.js";
 import { DomainMerkleTree } from "./merkle.js";
-import type { ActionIntent, OathAccountView, ScopeCheckResult } from "./types.js";
-
-function isZeroHash(bytes: Uint8Array): boolean {
-  for (let i = 0; i < bytes.length; i++) {
-    if (bytes[i] !== 0) return false;
-  }
-  return true;
-}
+import type {
+  ActionIntent,
+  OathAccountView,
+  ScopeCheckResult,
+} from "./types.js";
 
 /**
- * Deterministic local pre-flight scope verifier with identical semantics
- * to the on-chain `record_action` and `record_action_with_domain` checks.
+ * The program's scope check, run locally. It saves a failed transaction and
+ * gives a readable reason. The program decides.
  */
 export function verifyActionScope(
   oath: OathAccountView,
@@ -61,12 +59,9 @@ export function verifyActionScope(
     };
   }
 
-  let recipientPk: PublicKey;
+  let recipient: PublicKey;
   try {
-    recipientPk =
-      typeof intent.recipient === "string"
-        ? new PublicKey(intent.recipient)
-        : intent.recipient;
+    recipient = new PublicKey(intent.recipient);
   } catch {
     return {
       allowed: false,
@@ -74,13 +69,11 @@ export function verifyActionScope(
       reason: "Invalid recipient public key.",
     };
   }
-
-  const whitelisted = oath.allowedRecipients.some((r) => r.equals(recipientPk));
-  if (!whitelisted) {
+  if (!oath.allowedRecipients.some((r) => r.equals(recipient))) {
     return {
       allowed: false,
       code: "RecipientNotAllowed",
-      reason: `Recipient ${recipientPk.toBase58()} is not in the oath whitelist.`,
+      reason: `Recipient ${recipient.toBase58()} is not on the oath's list.`,
     };
   }
 
@@ -101,26 +94,38 @@ export function verifyActionScope(
     };
   }
 
-  if (!isZeroHash(oath.allowedDomainsHash)) {
-    if (!intent.domain || intent.domain.trim().length === 0 || !intent.merkleProof) {
-      return {
-        allowed: false,
-        code: "InvalidDomainProof",
-        reason: "Domain and Merkle proof required when oath commits allowedDomainsHash.",
-      };
-    }
-    const valid = DomainMerkleTree.verify(
-      intent.domain,
-      intent.merkleProof,
-      oath.allowedDomainsHash,
-    );
-    if (!valid) {
-      return {
-        allowed: false,
-        code: "InvalidDomainProof",
-        reason: `Domain ${intent.domain} failed Merkle proof verification.`,
-      };
-    }
+  if (Buffer.byteLength(intent.domain ?? "") > MAX_DOMAIN_LEN) {
+    return {
+      allowed: false,
+      code: "DomainTooLong",
+      reason: `Domain is longer than ${MAX_DOMAIN_LEN} bytes.`,
+    };
+  }
+  if ((intent.merkleProof?.length ?? 0) > MAX_MERKLE_PROOF_LEN) {
+    return {
+      allowed: false,
+      code: "MerkleProofTooDeep",
+      reason: `Merkle proof has more than ${MAX_MERKLE_PROOF_LEN} steps.`,
+    };
+  }
+  if (
+    oath.allowedDomainsHash.some((byte) => byte !== 0) &&
+    !(
+      intent.domain &&
+      DomainMerkleTree.verify(
+        intent.domain,
+        intent.merkleProof ?? [],
+        oath.allowedDomainsHash,
+      )
+    )
+  ) {
+    return {
+      allowed: false,
+      code: "InvalidDomainProof",
+      reason: intent.domain
+        ? `Website ${intent.domain} is not proven to be on the oath's list.`
+        : "This oath limits websites, so the action must name one.",
+    };
   }
 
   return {

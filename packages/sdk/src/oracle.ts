@@ -1,35 +1,55 @@
 import {
   Ed25519Program,
-  PublicKey,
+  type PublicKey,
   type TransactionInstruction,
 } from "@solana/web3.js";
 
-/**
- * Canonical 96-byte slash attestation message: `oath_pda (32) || violation_tx_sig (64)`.
- */
-export function buildSlashMessage(
-  oathPda: PublicKey,
-  violationTxSig: Uint8Array,
-): Buffer {
-  if (violationTxSig.length !== 64) {
-    throw new Error(
-      `violationTxSig must be 64 bytes, got ${violationTxSig.length}`,
-    );
-  }
-  return Buffer.concat([oathPda.toBuffer(), Buffer.from(violationTxSig)]);
+import { SLASH_DOMAIN } from "./constants.js";
+
+export interface SlashRuling {
+  oath: PublicKey;
+  /** Lamports of stake awarded to the user. The rest returns to the agent. */
+  amount: bigint;
+  /** SHA-256 of the evidence the judge ruled on. */
+  evidenceHash: Uint8Array;
 }
 
 /**
- * Build the Solana Ed25519 precompile instruction expected at index 0 of
- * every `slash` transaction.
+ * The exact bytes the judge signs:
+ * `"oath:slash:v1" || oath || amount (u64 LE) || evidence_hash`.
  */
-export function buildEd25519AttestationIx(params: {
-  oraclePrivateKey: Uint8Array;
-  oathPda: PublicKey;
-  violationTxSig: Uint8Array;
-}): TransactionInstruction {
-  return Ed25519Program.createInstructionWithPrivateKey({
-    privateKey: params.oraclePrivateKey,
-    message: buildSlashMessage(params.oathPda, params.violationTxSig),
-  });
+export function buildSlashMessage(ruling: SlashRuling): Buffer {
+  if (ruling.evidenceHash.length !== 32) {
+    throw new Error(
+      `evidenceHash must be 32 bytes, got ${ruling.evidenceHash.length}`,
+    );
+  }
+  const amount = Buffer.alloc(8);
+  amount.writeBigUInt64LE(ruling.amount);
+  return Buffer.concat([
+    SLASH_DOMAIN,
+    ruling.oath.toBuffer(),
+    amount,
+    ruling.evidenceHash,
+  ]);
+}
+
+/** The signature check that must be instruction 0 of every slash transaction. */
+export function buildSlashSignatureIx(
+  ruling: SlashRuling,
+  signed:
+    | { judge: PublicKey; signature: Uint8Array }
+    | { judgeSecretKey: Uint8Array },
+): TransactionInstruction {
+  const message = buildSlashMessage(ruling);
+  return "judgeSecretKey" in signed
+    ? Ed25519Program.createInstructionWithPrivateKey({
+        privateKey: signed.judgeSecretKey,
+        message,
+      })
+    : Ed25519Program.createInstructionWithPublicKey({
+        publicKey: signed.judge.toBytes(),
+        message,
+        signature: signed.signature,
+      });
 }

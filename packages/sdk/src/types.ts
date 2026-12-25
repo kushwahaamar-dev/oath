@@ -1,5 +1,7 @@
 import type { PublicKey } from "@solana/web3.js";
 
+import type { OathIdl } from "./idl.js";
+
 export type ActionType =
   | "Payment"
   | "DataRead"
@@ -9,68 +11,34 @@ export type ActionType =
   | "MultimodalInput";
 
 export type OathStatus =
-  | "Active"
-  | "Revoked"
-  | "Slashed"
-  | "Fulfilled"
-  | "Expired";
+  "Active" | "Revoked" | "Slashed" | "Fulfilled" | "Expired";
 
-export type OathErrorCode =
-  | "UnauthorizedActionType"
-  | "RecipientNotAllowed"
-  | "PerTxCapExceeded"
-  | "SpendCapExceeded"
-  | "OathExpired"
-  | "OathNotActive"
-  | "OathNotExpired"
-  | "ZeroStake"
-  | "InvalidCaps"
-  | "ExpiryInPast"
-  | "TooManyActionTypes"
-  | "TooManyRecipients"
-  | "PurposeUriTooLong"
-  | "InvalidSlashProof"
-  | "MathOverflow"
-  | "ZeroAmount"
-  | "EmptyAllowlist"
-  | "DuplicateAllowlistEntry"
-  | "DomainSetMismatch"
-  | "DomainNotAllowed"
-  | "UnauthorizedSigner"
-  | "ProtocolPaused"
-  | "StakeBelowMinimum"
-  | "InvalidDomainProof"
-  | "DomainTooLong"
-  | "MerkleProofTooDeep"
-  | "InvalidExtension"
-  | "DelegationScopeExceeded"
-  | "DelegationDepthExceeded"
-  | "OathNotTerminal"
-  | "VaultNotEmpty"
-  | "AgentNameTooLong"
-  | "MetadataUriTooLong"
-  | "KeeperFeeTooHigh"
-  | "ParentOathStillActive"
-  | "InvalidDelegationLink"
-  | "InvalidReceiptSequence"
-  | "InvalidAgentProfile";
+/** Every error the program can return, taken from its interface. */
+export type OathErrorCode = Capitalize<OathIdl["errors"][number]["name"]>;
 
-export interface OathAccountView {
+/** What the user and the agent agree to. */
+export interface OathTerms {
+  purposeHash: Uint8Array;
+  purposeUri: string;
+  /** In the token's smallest unit. For USDC, one millionth of a dollar. */
+  spendCap: bigint;
+  perTxCap: bigint;
+  stakeAmount: bigint;
+  allowedActionTypes: ActionType[];
+  allowedRecipients: PublicKey[];
+  /** Merkle root of the allowed websites, or 32 zero bytes for no limit. */
+  allowedDomainsHash: Uint8Array;
+  /** Unix seconds. */
+  expiry: number;
+}
+
+export interface OathAccountView extends OathTerms {
   oathPda: PublicKey;
   user: PublicKey;
   agent: PublicKey;
   oathId: bigint;
-  purposeHash: Uint8Array;
-  purposeUri: string;
-  spendCap: bigint;
   spent: bigint;
-  perTxCap: bigint;
-  stakeAmount: bigint;
   stakeVault: PublicKey;
-  allowedActionTypes: ActionType[];
-  allowedRecipients: PublicKey[];
-  allowedDomainsHash: Uint8Array;
-  expiry: number;
   createdAt: number;
   status: OathStatus;
   actionCount: number;
@@ -114,6 +82,16 @@ export interface DelegationLinkView {
   depth: number;
   createdAt: number;
   bump: number;
+}
+
+/** The user's token account that an oath may spend from. */
+export interface PurseView {
+  address: PublicKey;
+  owner: PublicKey;
+  mint: PublicKey;
+  balance: bigint;
+  /** What the token program will still let this oath spend. */
+  approved: bigint;
 }
 
 export interface ActionReceiptView {

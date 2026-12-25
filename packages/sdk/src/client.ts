@@ -1,27 +1,37 @@
-import anchor, { type Idl, type Wallet } from "@coral-xyz/anchor";
-const { AnchorProvider, BN, Program } = anchor;
+import { type IdlAccounts, type IdlTypes, Program } from "@coral-xyz/anchor";
 import {
-  Connection,
+  getAssociatedTokenAddressSync,
+  getMinimumBalanceForRentExemptAccount,
+  TOKEN_PROGRAM_ID,
+  unpackAccount,
+} from "@solana/spl-token";
+import {
+  type Connection,
   type GetProgramAccountsFilter,
-  Keypair,
+  type Keypair,
   PublicKey,
+  type Signer,
   SystemProgram,
   SYSVAR_INSTRUCTIONS_PUBKEY,
   Transaction,
   type TransactionInstruction,
 } from "@solana/web3.js";
-import { createRequire } from "node:module";
+import BN from "bn.js";
 
 import { DEFAULT_PROGRAM_ID } from "./constants.js";
 import type { OathGuardTransport } from "./guard.js";
-import { buildEd25519AttestationIx } from "./oracle.js";
+import { OATH_IDL, type OathIdl } from "./idl.js";
+import { buildSlashSignatureIx } from "./oracle.js";
 import {
   deriveActionReceiptPda,
   deriveAgentProfilePda,
   deriveConfigPda,
   deriveDelegationLinkPda,
-  deriveOathPdas,
+  deriveOathPda,
+  derivePurse,
+  deriveVaultPda,
 } from "./pda.js";
+import { closePurseIxs, fundPurseIxs, openPurseIxs } from "./purse.js";
 import { verifyActionScope } from "./scope.js";
 import type {
   ActionIntent,
@@ -31,149 +41,145 @@ import type {
   DelegationLinkView,
   OathAccountView,
   OathStatus,
+  OathTerms,
   ProtocolConfigView,
+  PurseView,
   ScopeCheckResult,
 } from "./types.js";
-
-const require = createRequire(import.meta.url);
-const RAW_IDL = require("./idl/oath.json") as Idl;
 
 // Oath account layout: 8-byte Anchor discriminator, then `user` and `agent`
 // as fixed 32-byte pubkeys ahead of any variable-length field.
 const OATH_USER_OFFSET = 8;
 const OATH_AGENT_OFFSET = 40;
 
-function makeReadonlyWallet(pubkey: PublicKey): Wallet {
+type Accounts = IdlAccounts<OathIdl>;
+type ActionVariant = IdlTypes<OathIdl>["actionType"];
+
+/** Anchor writes the enum value `ApiCall` as `{ apiCall: {} }`. */
+function toVariant(name: ActionType): ActionVariant {
   return {
-    publicKey: pubkey,
-    payer: Keypair.generate(),
-    async signTransaction(tx) {
-      return tx;
-    },
-    async signAllTransactions(txs) {
-      return txs;
-    },
-  };
+    [name[0]!.toLowerCase() + name.slice(1)]: {},
+  } as unknown as ActionVariant;
 }
 
-function makeKeypairWallet(kp: Keypair): Wallet {
+function fromVariant<T extends string>(variant: object): T {
+  const key = Object.keys(variant)[0]!;
+  return (key[0]!.toUpperCase() + key.slice(1)) as T;
+}
+
+const big = (n: BN) => BigInt(n.toString());
+const bn = (n: bigint | number) => new BN(n.toString());
+const maybe = (n: bigint | number | null | undefined) =>
+  n == null ? null : bn(n);
+const bytes = (b: Uint8Array | number[]) => Array.from(b);
+
+function toOathView(
+  oathPda: PublicKey,
+  raw: Accounts["oath"],
+): OathAccountView {
   return {
-    publicKey: kp.publicKey,
-    payer: kp,
-    async signTransaction(tx) {
-      if ("partialSign" in tx) tx.partialSign(kp);
-      return tx;
-    },
-    async signAllTransactions(txs) {
-      for (const tx of txs) {
-        if ("partialSign" in tx) tx.partialSign(kp);
-      }
-      return txs;
-    },
-  };
-}
-
-export function actionTypeToAnchorVariant(t: ActionType): Record<string, object> {
-  const map: Record<ActionType, string> = {
-    Payment: "payment",
-    DataRead: "dataRead",
-    ApiCall: "apiCall",
-    TokenTransfer: "tokenTransfer",
-    Signature: "signature",
-    MultimodalInput: "multimodalInput",
-  };
-  return { [map[t]]: {} };
-}
-
-function parseActionType(v: Record<string, unknown>): ActionType {
-  const k = Object.keys(v)[0] ?? "";
-  const map: Record<string, ActionType> = {
-    payment: "Payment",
-    dataRead: "DataRead",
-    apiCall: "ApiCall",
-    tokenTransfer: "TokenTransfer",
-    signature: "Signature",
-    multimodalInput: "MultimodalInput",
-  };
-  const out = map[k];
-  if (!out) throw new Error(`Unknown ActionType variant: ${k}`);
-  return out;
-}
-
-function parseOathStatus(v: Record<string, unknown>): OathStatus {
-  const k = Object.keys(v)[0] ?? "";
-  const map: Record<string, OathStatus> = {
-    active: "Active",
-    revoked: "Revoked",
-    slashed: "Slashed",
-    fulfilled: "Fulfilled",
-    expired: "Expired",
-  };
-  const out = map[k];
-  if (!out) throw new Error(`Unknown OathStatus variant: ${k}`);
-  return out;
-}
-
-function toOathView(pda: PublicKey, raw: Record<string, any>): OathAccountView {
-  return {
-    oathPda: pda,
-    user: raw.user as PublicKey,
-    agent: raw.agent as PublicKey,
-    oathId: BigInt((raw.oathId as anchor.BN).toString()),
-    purposeHash: Uint8Array.from(raw.purposeHash as number[]),
-    purposeUri: raw.purposeUri as string,
-    spendCap: BigInt((raw.spendCap as anchor.BN).toString()),
-    spent: BigInt((raw.spent as anchor.BN).toString()),
-    perTxCap: BigInt((raw.perTxCap as anchor.BN).toString()),
-    stakeAmount: BigInt((raw.stakeAmount as anchor.BN).toString()),
-    stakeVault: raw.stakeVault as PublicKey,
-    allowedActionTypes: (raw.allowedActionTypes as Record<string, unknown>[]).map(
-      parseActionType,
+    oathPda,
+    user: raw.user,
+    agent: raw.agent,
+    oathId: big(raw.oathId),
+    purposeHash: Uint8Array.from(raw.purposeHash),
+    purposeUri: raw.purposeUri,
+    spendCap: big(raw.spendCap),
+    spent: big(raw.spent),
+    perTxCap: big(raw.perTxCap),
+    stakeAmount: big(raw.stakeAmount),
+    stakeVault: raw.stakeVault,
+    allowedActionTypes: raw.allowedActionTypes.map((t) =>
+      fromVariant<ActionType>(t),
     ),
-    allowedRecipients: raw.allowedRecipients as PublicKey[],
-    allowedDomainsHash: Uint8Array.from(raw.allowedDomainsHash as number[]),
-    expiry: (raw.expiry as anchor.BN).toNumber(),
-    createdAt: (raw.createdAt as anchor.BN).toNumber(),
-    status: parseOathStatus(raw.status as Record<string, unknown>),
-    actionCount: raw.actionCount as number,
-    bump: raw.bump as number,
-    vaultBump: raw.vaultBump as number,
+    allowedRecipients: raw.allowedRecipients,
+    allowedDomainsHash: Uint8Array.from(raw.allowedDomainsHash),
+    expiry: raw.expiry.toNumber(),
+    createdAt: raw.createdAt.toNumber(),
+    status: fromVariant<OathStatus>(raw.status),
+    actionCount: raw.actionCount,
+    bump: raw.bump,
+    vaultBump: raw.vaultBump,
+  };
+}
+
+const toLinkView = (
+  pda: PublicKey,
+  raw: Accounts["delegationLink"],
+): DelegationLinkView => ({ pda, ...raw, createdAt: raw.createdAt.toNumber() });
+
+function toCreateArgs(oathId: bigint, terms: OathTerms) {
+  return {
+    oathId: bn(oathId),
+    purposeHash: bytes(terms.purposeHash),
+    purposeUri: terms.purposeUri,
+    spendCap: bn(terms.spendCap),
+    perTxCap: bn(terms.perTxCap),
+    stakeAmount: bn(terms.stakeAmount),
+    allowedActionTypes: terms.allowedActionTypes.map(toVariant),
+    allowedRecipients: terms.allowedRecipients,
+    allowedDomainsHash: bytes(terms.allowedDomainsHash),
+    expiry: bn(terms.expiry),
   };
 }
 
 export interface OathClientConfig {
   connection: Connection;
   programId?: PublicKey;
-  payer?: Keypair;
 }
 
+interface ActionParams {
+  agent: PublicKey;
+  oath: PublicKey;
+  actionType: ActionType;
+  recipient: PublicKey;
+  amount: bigint;
+  domain?: string;
+  merkleProof?: Uint8Array[];
+}
+
+/** The parties to an oath. An `OathAccountView` fits. */
+export interface OathParties {
+  oathPda: PublicKey;
+  user: PublicKey;
+  agent: PublicKey;
+}
+
+/**
+ * Reads oaths and builds every instruction of the program. Addresses that can
+ * be worked out are worked out, so you pass only the parties.
+ */
 export class OathClient {
   readonly connection: Connection;
   readonly programId: PublicKey;
-  private readonly program: anchor.Program<Idl>;
+  private readonly program: Program<OathIdl>;
+  private readonly config: PublicKey;
 
-  constructor(config: OathClientConfig) {
-    this.connection = config.connection;
-    this.programId = config.programId ?? DEFAULT_PROGRAM_ID;
-    const wallet = config.payer
-      ? makeKeypairWallet(config.payer)
-      : makeReadonlyWallet(PublicKey.default);
-    const provider = new AnchorProvider(this.connection, wallet, {
-      commitment: "confirmed",
-    });
-    const idlWithAddress: Idl = {
-      ...RAW_IDL,
-      address: this.programId.toBase58(),
-    };
-    this.program = new Program(idlWithAddress, provider);
+  constructor({
+    connection,
+    programId = DEFAULT_PROGRAM_ID,
+  }: OathClientConfig) {
+    this.connection = connection;
+    this.programId = programId;
+    this.config = deriveConfigPda(programId)[0];
+    this.program = new Program<OathIdl>(
+      { ...OATH_IDL, address: programId.toBase58() as OathIdl["address"] },
+      { connection },
+    );
   }
+
+  private readonly vault = (oath: PublicKey) =>
+    deriveVaultPda(oath, this.programId)[0];
+  private readonly link = (oath: PublicKey) =>
+    deriveDelegationLinkPda(oath, this.programId)[0];
+  private readonly profile = (agent: PublicKey) =>
+    deriveAgentProfilePda(agent, this.programId)[0];
 
   // ---- Reads ----
 
-  async fetchOath(oathPda: PublicKey): Promise<OathAccountView | null> {
-    const acc = await (this.program.account as any).oath.fetchNullable(oathPda);
-    if (!acc) return null;
-    return toOathView(oathPda, acc);
+  async fetchOath(oath: PublicKey): Promise<OathAccountView | null> {
+    const raw = await this.program.account.oath.fetchNullable(oath);
+    return raw && toOathView(oath, raw);
   }
 
   async fetchAllOaths(): Promise<OathAccountView[]> {
@@ -181,253 +187,308 @@ export class OathClient {
   }
 
   async fetchOathsByUser(user: PublicKey): Promise<OathAccountView[]> {
-    const rows = await this.fetchOaths([{ memcmp: { offset: OATH_USER_OFFSET, bytes: user.toBase58() } }]);
+    const rows = await this.fetchOaths([
+      { memcmp: { offset: OATH_USER_OFFSET, bytes: user.toBase58() } },
+    ]);
     return rows.filter((o) => o.user.equals(user));
   }
 
   async fetchOathsByAgent(agent: PublicKey): Promise<OathAccountView[]> {
-    const rows = await this.fetchOaths([{ memcmp: { offset: OATH_AGENT_OFFSET, bytes: agent.toBase58() } }]);
+    const rows = await this.fetchOaths([
+      { memcmp: { offset: OATH_AGENT_OFFSET, bytes: agent.toBase58() } },
+    ]);
     return rows.filter((o) => o.agent.equals(agent));
   }
 
-  private async fetchOaths(filters: GetProgramAccountsFilter[]): Promise<OathAccountView[]> {
-    const rows = (await (this.program.account as any).oath.all(filters)) as Array<{
-      publicKey: PublicKey;
-      account: Record<string, any>;
-    }>;
+  private async fetchOaths(
+    filters: GetProgramAccountsFilter[],
+  ): Promise<OathAccountView[]> {
+    const rows = await this.program.account.oath.all(filters);
     return rows
       .map((r) => toOathView(r.publicKey, r.account))
       .sort((a, b) => b.createdAt - a.createdAt);
   }
 
   async fetchConfig(): Promise<ProtocolConfigView | null> {
-    const [pda] = deriveConfigPda(this.programId);
-    const raw = await (this.program.account as any).protocolConfig.fetchNullable(pda);
-    if (!raw) return null;
-    return {
-      pda,
-      authority: raw.authority,
-      oraclePubkey: raw.oraclePubkey,
-      keeperFeeLamports: BigInt(raw.keeperFeeLamports.toString()),
-      minStakeLamports: BigInt(raw.minStakeLamports.toString()),
-      paused: Boolean(raw.paused),
-      bump: raw.bump,
-    };
+    const raw = await this.program.account.protocolConfig.fetchNullable(
+      this.config,
+    );
+    return (
+      raw && {
+        ...raw,
+        pda: this.config,
+        keeperFeeLamports: big(raw.keeperFeeLamports),
+        minStakeLamports: big(raw.minStakeLamports),
+      }
+    );
   }
 
   async fetchAgentProfile(agent: PublicKey): Promise<AgentProfileView | null> {
-    const [pda] = deriveAgentProfilePda(agent, this.programId);
-    const raw = await (this.program.account as any).agentProfile.fetchNullable(pda);
-    if (!raw) return null;
-    return {
-      pda,
-      agent: raw.agent,
-      authority: raw.authority,
-      name: raw.name,
-      metadataUri: raw.metadataUri,
-      oathsCreated: BigInt(raw.oathsCreated.toString()),
-      oathsFulfilled: BigInt(raw.oathsFulfilled.toString()),
-      oathsSlashed: BigInt(raw.oathsSlashed.toString()),
-      oathsRevoked: BigInt(raw.oathsRevoked.toString()),
-      totalStakeLamports: BigInt(raw.totalStakeLamports.toString()),
-      totalSlashedLamports: BigInt(raw.totalSlashedLamports.toString()),
-      totalActionsRecorded: BigInt(raw.totalActionsRecorded.toString()),
-      registeredAt: raw.registeredAt.toNumber(),
-      bump: raw.bump,
-    };
+    const pda = this.profile(agent);
+    const raw = await this.program.account.agentProfile.fetchNullable(pda);
+    return (
+      raw && {
+        ...raw,
+        pda,
+        oathsCreated: big(raw.oathsCreated),
+        oathsFulfilled: big(raw.oathsFulfilled),
+        oathsSlashed: big(raw.oathsSlashed),
+        oathsRevoked: big(raw.oathsRevoked),
+        totalStakeLamports: big(raw.totalStakeLamports),
+        totalSlashedLamports: big(raw.totalSlashedLamports),
+        totalActionsRecorded: big(raw.totalActionsRecorded),
+        registeredAt: raw.registeredAt.toNumber(),
+      }
+    );
   }
 
   async fetchDelegationLink(
     childOath: PublicKey,
   ): Promise<DelegationLinkView | null> {
-    const [pda] = deriveDelegationLinkPda(childOath, this.programId);
-    const raw = await (this.program.account as any).delegationLink.fetchNullable(pda);
-    if (!raw) return null;
-    return {
-      pda,
-      parentOath: raw.parentOath,
-      childOath: raw.childOath,
-      delegator: raw.delegator,
-      subAgent: raw.subAgent,
-      depth: raw.depth,
-      createdAt: raw.createdAt.toNumber(),
-      bump: raw.bump,
-    };
+    const pda = this.link(childOath);
+    const raw = await this.program.account.delegationLink.fetchNullable(pda);
+    return raw && toLinkView(pda, raw);
   }
 
   async fetchAllDelegationLinks(): Promise<DelegationLinkView[]> {
-    const rows = (await (this.program.account as any).delegationLink.all()) as Array<{
-      publicKey: PublicKey;
-      account: Record<string, any>;
-    }>;
-    return rows.map((r) => ({
-      pda: r.publicKey,
-      parentOath: r.account.parentOath,
-      childOath: r.account.childOath,
-      delegator: r.account.delegator,
-      subAgent: r.account.subAgent,
-      depth: r.account.depth,
-      createdAt: r.account.createdAt.toNumber(),
-      bump: r.account.bump,
-    }));
+    const rows = await this.program.account.delegationLink.all();
+    return rows.map((r) => toLinkView(r.publicKey, r.account));
+  }
+
+  /** The links from a sub-oath up to its root. Empty for a root oath. */
+  async fetchChain(oath: PublicKey): Promise<DelegationLinkView[]> {
+    const chain: DelegationLinkView[] = [];
+    let link = await this.fetchDelegationLink(oath);
+    while (link) {
+      chain.push(link);
+      link = await this.fetchDelegationLink(link.parentOath);
+    }
+    return chain;
   }
 
   async fetchActionReceipt(
-    oathPda: PublicKey,
+    oath: PublicKey,
     seq: number,
   ): Promise<ActionReceiptView | null> {
-    const [pda] = deriveActionReceiptPda(oathPda, seq, this.programId);
-    const raw = await (this.program.account as any).actionReceipt.fetchNullable(pda);
-    if (!raw) return null;
+    const [pda] = deriveActionReceiptPda(oath, seq, this.programId);
+    const raw = await this.program.account.actionReceipt.fetchNullable(pda);
+    return (
+      raw && {
+        ...raw,
+        pda,
+        actionType: fromVariant<ActionType>(raw.actionType),
+        amount: big(raw.amount),
+        domainHash: Uint8Array.from(raw.domainHash),
+        recordedAt: raw.recordedAt.toNumber(),
+      }
+    );
+  }
+
+  /** The purse an oath spends from. For a sub-oath, pass its root. */
+  async fetchPurse(
+    user: PublicKey,
+    rootOath: PublicKey,
+  ): Promise<PurseView | null> {
+    const address = derivePurse(user, rootOath);
+    const info = await this.connection.getAccountInfo(address);
+    if (!info?.owner.equals(TOKEN_PROGRAM_ID)) return null;
+    const account = unpackAccount(address, info);
     return {
-      pda,
-      oath: raw.oath,
-      seq: raw.seq,
-      actionType: parseActionType(raw.actionType),
-      recipient: raw.recipient,
-      amount: BigInt((raw.amount as anchor.BN).toString()),
-      domainHash: Uint8Array.from(raw.domainHash as number[]),
-      recordedAt: raw.recordedAt.toNumber(),
-      bump: raw.bump,
+      address,
+      owner: account.owner,
+      mint: account.mint,
+      balance: account.amount,
+      approved: account.delegate?.equals(rootOath)
+        ? account.delegatedAmount
+        : 0n,
     };
   }
 
+  /** Check an action against the oath as it is on chain, without sending it. */
   async verifyOnChain(
     oathPda: PublicKey,
     intent: ActionIntent,
   ): Promise<{ oath: OathAccountView | null; check: ScopeCheckResult }> {
     const oath = await this.fetchOath(oathPda);
-    if (!oath) {
-      return {
-        oath: null,
-        check: {
-          allowed: false,
-          code: "OathNotActive",
-          reason: `Oath ${oathPda.toBase58()} does not exist on-chain.`,
-        },
-      };
-    }
-    return { oath, check: verifyActionScope(oath, intent) };
+    return {
+      oath,
+      check: oath
+        ? verifyActionScope(oath, intent)
+        : {
+            allowed: false,
+            code: "OathNotActive",
+            reason: `Oath ${oathPda.toBase58()} does not exist on chain.`,
+          },
+    };
   }
 
-  // ---- Instruction Builders ----
+  // ---- Setting up ----
 
+  /** The user and the agent must both sign. */
   async buildCreateOathIx(params: {
     user: PublicKey;
     agent: PublicKey;
     oathId: bigint;
-    purposeHash: Uint8Array;
-    purposeUri: string;
-    spendCap: bigint;
-    perTxCap: bigint;
-    stakeAmount: bigint;
-    allowedActionTypes: ActionType[];
-    allowedRecipients: PublicKey[];
-    allowedDomainsHash: Uint8Array;
-    expiry: number;
-    agentProfile?: PublicKey | null;
-  }): Promise<{ ix: TransactionInstruction; oath: PublicKey; vault: PublicKey }> {
-    const { oath, vault } = deriveOathPdas(
-      params.user,
-      params.agent,
-      params.oathId,
-      this.programId,
-    );
-    const ix = await (this.program.methods as any)
-      .createOath({
-        oathId: new BN(params.oathId.toString()),
-        purposeHash: Array.from(params.purposeHash),
-        purposeUri: params.purposeUri,
-        spendCap: new BN(params.spendCap.toString()),
-        perTxCap: new BN(params.perTxCap.toString()),
-        stakeAmount: new BN(params.stakeAmount.toString()),
-        allowedActionTypes: params.allowedActionTypes.map(actionTypeToAnchorVariant),
-        allowedRecipients: params.allowedRecipients,
-        allowedDomainsHash: Array.from(params.allowedDomainsHash),
-        expiry: new BN(params.expiry),
-      })
-      .accounts({
-        user: params.user,
-        agent: params.agent,
+    terms: OathTerms;
+  }): Promise<{ ix: TransactionInstruction; oath: PublicKey }> {
+    const { user, agent, oathId, terms } = params;
+    const [oath] = deriveOathPda(user, agent, oathId, this.programId);
+    const ix = await this.program.methods
+      .createOath(toCreateArgs(oathId, terms))
+      .accountsStrict({
+        user,
+        agent,
         oath,
-        stakeVault: vault,
-        config: deriveConfigPda(this.programId)[0],
-        agentProfile: params.agentProfile ?? null,
+        stakeVault: this.vault(oath),
+        config: this.config,
+        agentProfile: this.profile(agent),
         systemProgram: SystemProgram.programId,
       })
       .instruction();
-    return { ix, oath, vault };
+    return { ix, oath };
   }
 
-  async buildRecordActionIx(params: {
-    agent: PublicKey;
+  /**
+   * Put money under an oath. The purse stays the user's own token account. The
+   * oath may spend all that is in it, or only `approve`. Call it again to add
+   * more. The user signs.
+   */
+  async buildFundPurseIxs(params: {
+    user: PublicKey;
     oath: PublicKey;
-    actionType: ActionType;
-    recipient: PublicKey;
+    mint: PublicKey;
     amount: bigint;
-    domain?: string;
-    domainSet?: string;
+    approve?: bigint;
+  }): Promise<TransactionInstruction[]> {
+    const { user, oath, mint, amount } = params;
+    const [supply, purse] = await Promise.all([
+      this.connection.getTokenSupply(mint),
+      this.fetchPurse(user, oath),
+    ]);
+    const token = { mint, decimals: supply.value.decimals };
+    const approve = params.approve ?? (purse?.balance ?? 0n) + amount;
+    if (purse) return fundPurseIxs({ user, oath, token, amount, approve });
+    const [rent, held] = await Promise.all([
+      getMinimumBalanceForRentExemptAccount(this.connection),
+      this.connection.getBalance(derivePurse(user, oath)),
+    ]);
+    return openPurseIxs({
+      user,
+      oath,
+      token,
+      amount,
+      approve,
+      missingLamports: Math.max(0, rent - held),
+    });
+  }
+
+  /** Take all the money back and close the purse. The user signs. */
+  async buildClosePurseIxs(params: {
+    user: PublicKey;
+    oath: PublicKey;
+  }): Promise<TransactionInstruction[]> {
+    const purse = await this.fetchPurse(params.user, params.oath);
+    if (!purse) return [];
+    const supply = await this.connection.getTokenSupply(purse.mint);
+    return closePurseIxs({
+      ...params,
+      token: { mint: purse.mint, decimals: supply.value.decimals },
+      balance: purse.balance,
+    });
+  }
+
+  async buildRegisterAgentIx(params: {
+    authority: PublicKey;
+    agent: PublicKey;
+    name: string;
+    metadataUri?: string;
   }): Promise<TransactionInstruction> {
-    return (this.program.methods as any)
-      .recordAction({
-        actionType: actionTypeToAnchorVariant(params.actionType),
-        recipient: params.recipient,
-        amount: new BN(params.amount.toString()),
-        domain: params.domain ?? "",
-        domainSet: params.domainSet ?? "",
+    return this.program.methods
+      .registerAgent({
+        name: params.name,
+        metadataUri: params.metadataUri ?? "",
       })
-      .accounts({ agent: params.agent, oath: params.oath })
+      .accountsStrict({
+        authority: params.authority,
+        agent: params.agent,
+        agentProfile: this.profile(params.agent),
+        systemProgram: SystemProgram.programId,
+      })
       .instruction();
   }
 
-  async buildRecordActionWithDomainIx(params: {
-    agent: PublicKey;
-    oath: PublicKey;
-    actionType: ActionType;
-    recipient: PublicKey;
-    amount: bigint;
-    domain: string;
-    merkleProof: Uint8Array[];
-  }): Promise<TransactionInstruction> {
-    return (this.program.methods as any)
-      .recordActionWithDomain({
-        actionType: actionTypeToAnchorVariant(params.actionType),
-        recipient: params.recipient,
-        amount: new BN(params.amount.toString()),
-        domain: params.domain,
-        merkleProof: params.merkleProof.map((p) => Array.from(p)),
-      })
-      .accounts({ agent: params.agent, oath: params.oath })
-      .instruction();
-  }
+  // ---- What the agent does ----
 
-  async buildRecordActionWithReceiptIx(params: {
+  /**
+   * Pay from the purse. Only the agent signs, and whoever submits the
+   * transaction pays the fee. `chain` comes from `fetchChain` and is needed
+   * only for a sub-oath.
+   */
+  async buildPayIx(params: {
     agent: PublicKey;
     oath: PublicKey;
-    expectedSeq: number;
-    actionType: ActionType;
+    purse: PublicKey;
+    mint: PublicKey;
+    /** The wallet being paid. Its associated token account must exist. */
     recipient: PublicKey;
     amount: bigint;
     domain?: string;
     merkleProof?: Uint8Array[];
-  }): Promise<{ ix: TransactionInstruction; receipt: PublicKey }> {
-    const [receipt] = deriveActionReceiptPda(
-      params.oath,
-      params.expectedSeq,
-      this.programId,
-    );
-    const ix = await (this.program.methods as any)
-      .recordActionWithReceipt({
-        expectedSeq: params.expectedSeq,
-        actionType: actionTypeToAnchorVariant(params.actionType),
-        recipient: params.recipient,
-        amount: new BN(params.amount.toString()),
+    chain?: Pick<DelegationLinkView, "pda" | "parentOath">[];
+  }): Promise<TransactionInstruction> {
+    const readonly = (pubkey: PublicKey) => ({
+      pubkey,
+      isSigner: false,
+      isWritable: false,
+    });
+    return this.program.methods
+      .pay({
+        amount: bn(params.amount),
         domain: params.domain ?? "",
-        merkleProof: (params.merkleProof ?? []).map((p) => Array.from(p)),
+        merkleProof: (params.merkleProof ?? []).map(bytes),
       })
-      .accounts({
+      .accountsStrict({
         agent: params.agent,
         oath: params.oath,
+        purse: params.purse,
+        mint: params.mint,
+        recipientToken: getAssociatedTokenAddressSync(
+          params.mint,
+          params.recipient,
+          true,
+        ),
+        tokenProgram: TOKEN_PROGRAM_ID,
+      })
+      .remainingAccounts(
+        (params.chain ?? []).flatMap((l) => [
+          readonly(l.pda),
+          readonly(l.parentOath),
+        ]),
+      )
+      .instruction();
+  }
+
+  /** Declare an action the chain cannot do, such as an API call. Moves no money. */
+  async buildRecordActionIx(
+    params: ActionParams,
+  ): Promise<TransactionInstruction> {
+    return this.program.methods
+      .recordAction(this.actionArgs(params))
+      .accountsStrict({ agent: params.agent, oath: params.oath })
+      .instruction();
+  }
+
+  /** The same, plus an account other programs can read. The agent pays its rent. */
+  async buildRecordActionWithReceiptIx(
+    params: ActionParams & { expectedSeq: number },
+  ): Promise<{ ix: TransactionInstruction; receipt: PublicKey }> {
+    const { agent, oath, expectedSeq } = params;
+    const [receipt] = deriveActionReceiptPda(oath, expectedSeq, this.programId);
+    const ix = await this.program.methods
+      .recordActionWithReceipt({ expectedSeq, ...this.actionArgs(params) })
+      .accountsStrict({
+        agent,
+        oath,
         receipt,
         systemProgram: SystemProgram.programId,
       })
@@ -435,31 +496,95 @@ export class OathClient {
     return { ix, receipt };
   }
 
-  async buildCascadeRevokeDelegatedIx(params: {
-    caller: PublicKey;
-    parentOath: PublicKey;
-    childOath: PublicKey;
+  private actionArgs(params: ActionParams) {
+    return {
+      actionType: toVariant(params.actionType),
+      recipient: params.recipient,
+      amount: bn(params.amount),
+      domain: params.domain ?? "",
+      merkleProof: (params.merkleProof ?? []).map(bytes),
+    };
+  }
+
+  // ---- Delegation ----
+
+  /**
+   * Give a sub-agent a narrower oath. Both agents sign. `domainsProof` comes
+   * from `DomainMerkleTree.narrow` when the sub-oath covers fewer websites.
+   */
+  async buildDelegateOathIx(params: {
+    delegator: PublicKey;
     subAgent: PublicKey;
-    childVault: PublicKey;
-  }): Promise<TransactionInstruction> {
-    const [delegationLink] = deriveDelegationLinkPda(
-      params.childOath,
-      this.programId,
-    );
-    return (this.program.methods as any)
+    parentOath: PublicKey;
+    oathId: bigint;
+    terms: OathTerms;
+    domainsProof?: Uint8Array[];
+  }): Promise<{ ix: TransactionInstruction; oath: PublicKey }> {
+    const { delegator, subAgent, parentOath, oathId, terms } = params;
+    const [oath] = deriveOathPda(delegator, subAgent, oathId, this.programId);
+    const ix = await this.program.methods
+      .delegateOath(
+        toCreateArgs(oathId, terms),
+        (params.domainsProof ?? []).map(bytes),
+      )
+      .accountsStrict({
+        delegator,
+        subAgent,
+        parentOath,
+        parentDelegation: this.link(parentOath),
+        config: this.config,
+        childOath: oath,
+        childStakeVault: this.vault(oath),
+        delegationLink: this.link(oath),
+        agentProfile: this.profile(subAgent),
+        systemProgram: SystemProgram.programId,
+      })
+      .instruction();
+    return { ix, oath };
+  }
+
+  /** Give a finished sub-oath's unspent budget back to its parent. Anyone can. */
+  async buildSettleDelegationIx(
+    link: Pick<DelegationLinkView, "parentOath" | "childOath" | "delegator">,
+  ): Promise<TransactionInstruction> {
+    return this.program.methods
+      .settleDelegation()
+      .accountsStrict({
+        parentOath: link.parentOath,
+        childOath: link.childOath,
+        delegationLink: this.link(link.childOath),
+        delegator: link.delegator,
+      })
+      .instruction();
+  }
+
+  /** Mark a sub-oath revoked once its parent has ended. Anyone can. */
+  async buildCascadeRevokeDelegatedIx(
+    params: Pick<
+      DelegationLinkView,
+      "parentOath" | "childOath" | "subAgent"
+    > & {
+      caller: PublicKey;
+    },
+  ): Promise<TransactionInstruction> {
+    const { caller, parentOath, childOath, subAgent } = params;
+    return this.program.methods
       .cascadeRevokeDelegated()
-      .accounts({
-        caller: params.caller,
-        parentOath: params.parentOath,
-        childOath: params.childOath,
-        delegationLink,
-        agent: params.subAgent,
-        childStakeVault: params.childVault,
+      .accountsStrict({
+        caller,
+        parentOath,
+        childOath,
+        delegationLink: this.link(childOath),
+        agent: subAgent,
+        childStakeVault: this.vault(childOath),
         systemProgram: SystemProgram.programId,
       })
       .instruction();
   }
 
+  // ---- Changing and ending an oath ----
+
+  /** Raise limits on a root oath. The user signs. */
   async buildExtendOathIx(params: {
     user: PublicKey;
     oath: PublicKey;
@@ -468,168 +593,200 @@ export class OathClient {
     newPerTxCap?: bigint | null;
     additionalRecipients?: PublicKey[];
   }): Promise<TransactionInstruction> {
-    return (this.program.methods as any)
+    return this.program.methods
       .extendOath({
-        newExpiry:
-          params.newExpiry !== undefined && params.newExpiry !== null
-            ? new BN(params.newExpiry)
-            : null,
-        newSpendCap:
-          params.newSpendCap !== undefined && params.newSpendCap !== null
-            ? new BN(params.newSpendCap.toString())
-            : null,
-        newPerTxCap:
-          params.newPerTxCap !== undefined && params.newPerTxCap !== null
-            ? new BN(params.newPerTxCap.toString())
-            : null,
+        newExpiry: maybe(params.newExpiry),
+        newSpendCap: maybe(params.newSpendCap),
+        newPerTxCap: maybe(params.newPerTxCap),
         additionalRecipients: params.additionalRecipients ?? [],
       })
-      .accounts({ user: params.user, oath: params.oath })
+      .accountsStrict({
+        user: params.user,
+        oath: params.oath,
+        delegationLink: this.link(params.oath),
+      })
       .instruction();
   }
 
-  async buildRevokeOathIx(params: {
-    user: PublicKey;
-    oath: PublicKey;
-    agent: PublicKey;
-    vault: PublicKey;
-    agentProfile?: PublicKey | null;
-  }): Promise<TransactionInstruction> {
-    return (this.program.methods as any)
+  private ending({ oathPda, user, agent }: OathParties) {
+    return {
+      user,
+      oath: oathPda,
+      agent,
+      stakeVault: this.vault(oathPda),
+      agentProfile: this.profile(agent),
+      systemProgram: SystemProgram.programId,
+    };
+  }
+
+  /** End the oath now. The user signs. The stake returns to the agent. */
+  async buildRevokeOathIx(oath: OathParties): Promise<TransactionInstruction> {
+    return this.program.methods
       .revokeOath()
-      .accounts({
-        user: params.user,
-        oath: params.oath,
-        agent: params.agent,
-        stakeVault: params.vault,
-        agentProfile: params.agentProfile ?? null,
-        systemProgram: SystemProgram.programId,
-      })
+      .accountsStrict(this.ending(oath))
       .instruction();
   }
 
-  async buildFulfillOathIx(params: {
-    user: PublicKey;
-    oath: PublicKey;
-    agent: PublicKey;
-    vault: PublicKey;
-    agentProfile?: PublicKey | null;
-  }): Promise<TransactionInstruction> {
-    return (this.program.methods as any)
+  /** Confirm the job is done. The user signs. The stake returns to the agent. */
+  async buildFulfillOathIx(oath: OathParties): Promise<TransactionInstruction> {
+    return this.program.methods
       .fulfillOath()
-      .accounts({
-        user: params.user,
-        oath: params.oath,
-        agent: params.agent,
-        stakeVault: params.vault,
-        agentProfile: params.agentProfile ?? null,
-        systemProgram: SystemProgram.programId,
-      })
+      .accountsStrict(this.ending(oath))
       .instruction();
   }
 
-  async buildExpireOathIx(params: {
-    keeper: PublicKey;
-    oath: PublicKey;
-    agent: PublicKey;
-    vault: PublicKey;
-    config?: PublicKey | null;
-  }): Promise<TransactionInstruction> {
-    return (this.program.methods as any)
+  /** Return the stake a day after expiry. Anyone can, and earns the keeper fee. */
+  async buildExpireOathIx(
+    params: Pick<OathParties, "oathPda" | "agent"> & { keeper: PublicKey },
+  ): Promise<TransactionInstruction> {
+    const { oathPda, agent, keeper } = params;
+    return this.program.methods
       .expireOath()
-      .accounts({
-        keeper: params.keeper,
-        oath: params.oath,
-        agent: params.agent,
-        stakeVault: params.vault,
-        config: params.config ?? null,
+      .accountsStrict({
+        keeper,
+        oath: oathPda,
+        agent,
+        stakeVault: this.vault(oathPda),
+        config: this.config,
         systemProgram: SystemProgram.programId,
       })
       .instruction();
   }
 
-  async buildCloseOathIx(params: {
-    user: PublicKey;
-    oath: PublicKey;
-    vault: PublicKey;
-  }): Promise<TransactionInstruction> {
-    return (this.program.methods as any)
+  /** Reclaim the rent of a finished oath after its expiry. The user signs. */
+  async buildCloseOathIx(
+    params: Pick<OathParties, "oathPda" | "user">,
+  ): Promise<TransactionInstruction> {
+    const { oathPda, user } = params;
+    return this.program.methods
       .closeOath()
-      .accounts({
-        user: params.user,
-        oath: params.oath,
-        stakeVault: params.vault,
+      .accountsStrict({
+        user,
+        oath: oathPda,
+        stakeVault: this.vault(oathPda),
+        delegationLink: this.link(oathPda),
         systemProgram: SystemProgram.programId,
       })
       .instruction();
-  }
-
-  async buildSlashTx(params: {
-    slasher: PublicKey;
-    oath: PublicKey;
-    user: PublicKey;
-    vault: PublicKey;
-    violationTxSig: Uint8Array;
-    oraclePrivateKey: Uint8Array;
-    agentProfile?: PublicKey | null;
-  }): Promise<Transaction> {
-    const ed25519Ix = buildEd25519AttestationIx({
-      oraclePrivateKey: params.oraclePrivateKey,
-      oathPda: params.oath,
-      violationTxSig: params.violationTxSig,
-    });
-    const slashIx = await (this.program.methods as any)
-      .slash({ violationTxSig: Array.from(params.violationTxSig) })
-      .accounts({
-        slasher: params.slasher,
-        oath: params.oath,
-        user: params.user,
-        stakeVault: params.vault,
-        instructionsSysvar: SYSVAR_INSTRUCTIONS_PUBKEY,
-        config: deriveConfigPda(this.programId)[0],
-        agentProfile: params.agentProfile ?? null,
-        systemProgram: SystemProgram.programId,
-      })
-      .instruction();
-    return new Transaction().add(ed25519Ix).add(slashIx);
   }
 
   /**
-   * Create an `OathGuardTransport` bound to an agent keypair for use with `withOathGuard`.
+   * Carry out the judge's ruling. Anyone can submit it. The signature check
+   * must stay the first instruction of the transaction.
    */
+  async buildSlashIxs(
+    params: OathParties & {
+      slasher: PublicKey;
+      amount: bigint;
+      evidenceHash: Uint8Array;
+    } & (
+        | { judge: PublicKey; signature: Uint8Array }
+        | { judgeSecretKey: Uint8Array }
+      ),
+  ): Promise<[TransactionInstruction, TransactionInstruction]> {
+    const { oathPda, amount, evidenceHash, slasher } = params;
+    const slash = await this.program.methods
+      .slash({ amount: bn(amount), evidenceHash: bytes(evidenceHash) })
+      .accountsStrict({
+        ...this.ending(params),
+        slasher,
+        instructionsSysvar: SYSVAR_INSTRUCTIONS_PUBKEY,
+        config: this.config,
+      })
+      .instruction();
+    return [
+      buildSlashSignatureIx({ oath: oathPda, amount, evidenceHash }, params),
+      slash,
+    ];
+  }
+
+  // ---- Protocol settings ----
+
+  /** Name the judge. Only the program's upgrade authority can. */
+  async buildInitializeConfigIx(params: {
+    authority: PublicKey;
+    judge: PublicKey;
+    keeperFeeLamports: bigint;
+    minStakeLamports: bigint;
+  }): Promise<TransactionInstruction> {
+    const loader = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
+    return this.program.methods
+      .initializeConfig({
+        oraclePubkey: params.judge,
+        keeperFeeLamports: bn(params.keeperFeeLamports),
+        minStakeLamports: bn(params.minStakeLamports),
+      })
+      .accountsStrict({
+        authority: params.authority,
+        config: this.config,
+        programData: PublicKey.findProgramAddressSync(
+          [this.programId.toBuffer()],
+          loader,
+        )[0],
+        systemProgram: SystemProgram.programId,
+      })
+      .instruction();
+  }
+
+  async buildUpdateConfigIx(params: {
+    authority: PublicKey;
+    newAuthority?: PublicKey;
+    judge?: PublicKey;
+    keeperFeeLamports?: bigint;
+    minStakeLamports?: bigint;
+    paused?: boolean;
+  }): Promise<TransactionInstruction> {
+    return this.program.methods
+      .updateConfig({
+        newAuthority: params.newAuthority ?? null,
+        oraclePubkey: params.judge ?? null,
+        keeperFeeLamports: maybe(params.keeperFeeLamports),
+        minStakeLamports: maybe(params.minStakeLamports),
+        paused: params.paused ?? null,
+      })
+      .accountsStrict({ authority: params.authority, config: this.config })
+      .instruction();
+  }
+
+  // ---- Sending ----
+
+  /** Sign, send and wait. Throws if the transaction failed. */
+  async send(
+    ixs: TransactionInstruction[],
+    signers: Signer[],
+  ): Promise<string> {
+    const { blockhash, lastValidBlockHeight } =
+      await this.connection.getLatestBlockhash();
+    const tx = new Transaction({
+      blockhash,
+      lastValidBlockHeight,
+      feePayer: signers[0]!.publicKey,
+    }).add(...ixs);
+    const signature = await this.connection.sendTransaction(tx, signers);
+    const { value } = await this.connection.confirmTransaction(
+      { signature, blockhash, lastValidBlockHeight },
+      "confirmed",
+    );
+    if (value.err) {
+      throw new Error(
+        `Transaction ${signature} failed: ${JSON.stringify(value.err)}`,
+      );
+    }
+    return signature;
+  }
+
+  /** Lets `withOathGuard` record each action as this agent. */
   asGuardTransport(agent: Keypair): OathGuardTransport {
     return {
       fetchOath: (oathPda) => this.fetchOath(oathPda),
       recordAction: async ({ oathPda, intent }) => {
-        const recipient =
-          typeof intent.recipient === "string"
-            ? new PublicKey(intent.recipient)
-            : intent.recipient;
-
-        const ix =
-          intent.domain && intent.merkleProof
-            ? await this.buildRecordActionWithDomainIx({
-                agent: agent.publicKey,
-                oath: oathPda,
-                actionType: intent.actionType,
-                recipient,
-                amount: intent.amount,
-                domain: intent.domain,
-                merkleProof: intent.merkleProof,
-              })
-            : await this.buildRecordActionIx({
-                agent: agent.publicKey,
-                oath: oathPda,
-                actionType: intent.actionType,
-                recipient,
-                amount: intent.amount,
-                domain: intent.domain,
-              });
-
-        const tx = new Transaction().add(ix);
-        const sig = await this.connection.sendTransaction(tx, [agent]);
-        await this.connection.confirmTransaction(sig, "confirmed");
-        return sig;
+        const ix = await this.buildRecordActionIx({
+          ...intent,
+          agent: agent.publicKey,
+          oath: oathPda,
+          recipient: new PublicKey(intent.recipient),
+        });
+        return this.send([ix], [agent]);
       },
     };
   }

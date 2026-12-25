@@ -1,7 +1,7 @@
 {
   "name": "@oath-protocol/sdk",
-  "version": "0.2.0",
-  "description": "TypeScript SDK for Oath — on-chain pre-commitment, Merkle domain enforcement, recursive sub-oaths, and fail-closed AI agent guards on Solana.",
+  "version": "0.3.0",
+  "description": "Give an AI agent a spending limit it cannot get around. TypeScript SDK for the Oath program on Solana.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -22,17 +22,17 @@
     "directory": "packages/sdk"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && mkdir -p dist/idl && cp src/idl/oath.json dist/idl/oath.json",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run"
+    "build": "tsc -b",
+    "prepack": "tsc -b"
   },
   "dependencies": {
     "@coral-xyz/anchor": "^0.31.1",
-    "@solana/web3.js": "^1.95.3"
+    "@noble/hashes": "^1.8.0",
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "^1.95.3",
+    "bn.js": "^5.2.1"
   },
   "devDependencies": {
-    "@types/node": "^22.7.4",
-    "typescript": "^5.6.3",
-    "vitest": "^2.1.3"
+    "@types/bn.js": "^5.1.5"
   }
 }

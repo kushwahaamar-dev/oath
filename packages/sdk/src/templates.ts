@@ -30,7 +30,7 @@ export const OATH_TEMPLATES: readonly OathTemplate[] = [
     expiryHours: 6,
     stakeSol: 0.05,
     allowedActionTypes: ["Payment", "ApiCall", "DataRead"],
-    allowedDomains: ["places.googleapis.com", "x402.oath.fi"],
+    allowedDomains: ["places.googleapis.com"],
     recipientHints: ["Uchi Austin", "Comedor Austin", "Red Ash Italia"],
   },
   {
@@ -98,7 +98,9 @@ export function instantiateTemplate(
   return {
     ...base,
     ...overrides,
-    allowedActionTypes: overrides.allowedActionTypes ?? [...base.allowedActionTypes],
+    allowedActionTypes: overrides.allowedActionTypes ?? [
+      ...base.allowedActionTypes,
+    ],
     allowedDomains: overrides.allowedDomains ?? [...base.allowedDomains],
     recipientHints: overrides.recipientHints ?? [...base.recipientHints],
   };

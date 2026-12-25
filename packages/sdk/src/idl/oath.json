@@ -4,13 +4,13 @@
     "name": "oath",
     "version": "0.1.0",
     "spec": "0.1.0",
-    "description": "Created with Anchor"
+    "description": "Spending limits an AI agent cannot get around."
   },
   "instructions": [
     {
       "name": "cascade_revoke_delegated",
       "docs": [
-        "Permissionless cascading revocation of a delegated sub-oath once its parent oath is inactive."
+        "Mark a sub-oath revoked once its parent has ended. Permissionless."
       ],
       "discriminator": [
         223,
@@ -99,7 +99,7 @@
     {
       "name": "close_oath",
       "docs": [
-        "User-initiated rent reclamation on terminal oaths with empty vaults."
+        "Reclaim the rent of a finished oath after its expiry."
       ],
       "discriminator": [
         182,
@@ -147,6 +147,32 @@
           }
         },
         {
+          "name": "delegation_link",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "oath"
+              }
+            ]
+          }
+        },
+        {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
         }
@@ -156,7 +182,7 @@
     {
       "name": "create_oath",
       "docs": [
-        "Create a new oath. Both the user and the agent must sign."
+        "Create an oath. Both the user and the agent must sign."
       ],
       "discriminator": [
         18,
@@ -254,7 +280,24 @@
         {
           "name": "agent_profile",
           "writable": true,
-          "optional": true
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  103,
+                  101,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "agent"
+              }
+            ]
+          }
         },
         {
           "name": "system_program",
@@ -275,7 +318,7 @@
     {
       "name": "delegate_oath",
       "docs": [
-        "Delegate a strictly narrower recursive sub-oath from an authorized agent to a sub-agent."
+        "Give a sub-agent a narrower oath, with its budget taken from this one."
       ],
       "discriminator": [
         252,
@@ -435,6 +478,28 @@
           }
         },
         {
+          "name": "agent_profile",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  103,
+                  101,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "sub_agent"
+              }
+            ]
+          }
+        },
+        {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
         }
@@ -447,13 +512,25 @@
               "name": "CreateOathArgs"
             }
           }
+        },
+        {
+          "name": "domains_proof",
+          "type": {
+            "vec": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
         }
       ]
     },
     {
       "name": "expire_oath",
       "docs": [
-        "Permissionless expiry settlement after expiry timestamp."
+        "Return the stake once the oath has expired and the claim window has",
+        "passed. Permissionless."
       ],
       "discriminator": [
         229,
@@ -506,7 +583,6 @@
         },
         {
           "name": "config",
-          "optional": true,
           "pda": {
             "seeds": [
               {
@@ -533,7 +609,7 @@
     {
       "name": "extend_oath",
       "docs": [
-        "User-signed extension of expiry, spend caps, or whitelisted recipients."
+        "The user raises caps, extends expiry or adds recipients. Root oaths only."
       ],
       "discriminator": [
         42,
@@ -556,6 +632,36 @@
         {
           "name": "oath",
           "writable": true
+        },
+        {
+          "name": "delegation_link",
+          "docs": [
+            "sub-oath is the parent's agent, who must not be able to raise limits",
+            "that came from the parent."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "oath"
+              }
+            ]
+          }
         }
       ],
       "args": [
@@ -572,7 +678,7 @@
     {
       "name": "fulfill_oath",
       "docs": [
-        "User-initiated happy-path close. Stake returns to agent."
+        "The user confirms the job is done. The stake returns to the agent."
       ],
       "discriminator": [
         182,
@@ -627,8 +733,29 @@
         },
         {
           "name": "agent_profile",
+          "docs": [
+            "left off its record; updated only if it was registered."
+          ],
           "writable": true,
-          "optional": true
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  103,
+                  101,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "oath.agent",
+                "account": "Oath"
+              }
+            ]
+          }
         },
         {
           "name": "system_program",
@@ -640,7 +767,7 @@
     {
       "name": "initialize_config",
       "docs": [
-        "Initialize singleton protocol configuration (authority, oracle, keeper fee)."
+        "Set the judge, keeper fee and minimum stake. Upgrade authority only."
       ],
       "discriminator": [
         208,
@@ -678,6 +805,90 @@
           }
         },
         {
+          "name": "program_data",
+          "docs": [
+            "address is derived from the program id, so it cannot be swapped."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  22,
+                  3,
+                  62,
+                  86,
+                  189,
+                  181,
+                  202,
+                  175,
+                  137,
+                  34,
+                  43,
+                  60,
+                  9,
+                  157,
+                  166,
+                  152,
+                  225,
+                  62,
+                  49,
+                  141,
+                  105,
+                  235,
+                  32,
+                  146,
+                  82,
+                  46,
+                  126,
+                  100,
+                  99,
+                  7,
+                  59,
+                  112
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                2,
+                168,
+                246,
+                145,
+                78,
+                136,
+                161,
+                176,
+                226,
+                16,
+                21,
+                62,
+                247,
+                99,
+                174,
+                43,
+                0,
+                194,
+                185,
+                61,
+                22,
+                193,
+                36,
+                210,
+                192,
+                83,
+                122,
+                16,
+                4,
+                128,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
         }
@@ -694,9 +905,67 @@
       ]
     },
     {
+      "name": "pay",
+      "docs": [
+        "Pay an allowed recipient from the purse."
+      ],
+      "discriminator": [
+        119,
+        18,
+        216,
+        65,
+        192,
+        117,
+        122,
+        220
+      ],
+      "accounts": [
+        {
+          "name": "agent",
+          "signer": true,
+          "relations": [
+            "oath"
+          ]
+        },
+        {
+          "name": "oath",
+          "writable": true
+        },
+        {
+          "name": "purse",
+          "writable": true
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "recipient_token",
+          "docs": [
+            "The account being paid. Its owner must be on the oath's recipient list."
+          ],
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "PayArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "record_action",
       "docs": [
-        "Pre-commit an intended agent action. Reverts on scope or cap violation."
+        "Declare an action the chain cannot perform, such as an API call. Moves",
+        "no money. Reverts if the oath does not allow it."
       ],
       "discriminator": [
         153,
@@ -733,48 +1002,9 @@
       ]
     },
     {
-      "name": "record_action_with_domain",
-      "docs": [
-        "Pre-commit an intended agent action with on-chain SHA-256 Merkle domain verification."
-      ],
-      "discriminator": [
-        105,
-        199,
-        183,
-        81,
-        91,
-        74,
-        110,
-        226
-      ],
-      "accounts": [
-        {
-          "name": "agent",
-          "signer": true,
-          "relations": [
-            "oath"
-          ]
-        },
-        {
-          "name": "oath",
-          "writable": true
-        }
-      ],
-      "args": [
-        {
-          "name": "args",
-          "type": {
-            "defined": {
-              "name": "RecordActionWithDomainArgs"
-            }
-          }
-        }
-      ]
-    },
-    {
       "name": "record_action_with_receipt",
       "docs": [
-        "Pre-commit an intended agent action and mint an immutable on-chain ActionReceipt PDA."
+        "`record_action` plus an `ActionReceipt` account other programs can read."
       ],
       "discriminator": [
         151,
@@ -846,7 +1076,7 @@
     {
       "name": "register_agent",
       "docs": [
-        "Register or update an on-chain AgentProfile identity and reputation PDA."
+        "Register or update an agent's public name and record."
       ],
       "discriminator": [
         135,
@@ -909,7 +1139,7 @@
     {
       "name": "revoke_oath",
       "docs": [
-        "User-initiated revocation. Status -> Revoked and stake returns to agent."
+        "The user ends the oath now. The stake returns to the agent."
       ],
       "discriminator": [
         29,
@@ -967,8 +1197,29 @@
         },
         {
           "name": "agent_profile",
+          "docs": [
+            "left off its record; updated only if it was registered."
+          ],
           "writable": true,
-          "optional": true
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  103,
+                  101,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "oath.agent",
+                "account": "Oath"
+              }
+            ]
+          }
         },
         {
           "name": "system_program",
@@ -978,9 +1229,75 @@
       "args": []
     },
     {
+      "name": "settle_delegation",
+      "docs": [
+        "Return a finished sub-oath's unspent budget to its parent. Permissionless."
+      ],
+      "discriminator": [
+        179,
+        212,
+        57,
+        132,
+        185,
+        243,
+        133,
+        89
+      ],
+      "accounts": [
+        {
+          "name": "parent_oath",
+          "docs": [
+            "read with `load_if_initialized`."
+          ],
+          "writable": true,
+          "relations": [
+            "delegation_link"
+          ]
+        },
+        {
+          "name": "child_oath"
+        },
+        {
+          "name": "delegation_link",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "child_oath"
+              }
+            ]
+          }
+        },
+        {
+          "name": "delegator",
+          "writable": true,
+          "relations": [
+            "delegation_link"
+          ]
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "slash",
       "docs": [
-        "Permissionless slash with oracle Ed25519 attestation. Moves full vault to user."
+        "Carry out the judge's signed ruling on the agent's stake. Permissionless."
       ],
       "discriminator": [
         204,
@@ -1004,6 +1321,13 @@
         },
         {
           "name": "user",
+          "writable": true,
+          "relations": [
+            "oath"
+          ]
+        },
+        {
+          "name": "agent",
           "writable": true,
           "relations": [
             "oath"
@@ -1061,8 +1385,29 @@
         },
         {
           "name": "agent_profile",
+          "docs": [
+            "left off its record; updated only if it was registered."
+          ],
           "writable": true,
-          "optional": true
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  103,
+                  101,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "oath.agent",
+                "account": "Oath"
+              }
+            ]
+          }
         },
         {
           "name": "system_program",
@@ -1083,7 +1428,7 @@
     {
       "name": "update_config",
       "docs": [
-        "Update singleton protocol configuration (authority-only)."
+        "Change the config. Config authority only."
       ],
       "discriminator": [
         29,
@@ -1230,19 +1575,6 @@
       ]
     },
     {
-      "name": "ActionRejected",
-      "discriminator": [
-        3,
-        35,
-        59,
-        10,
-        118,
-        29,
-        59,
-        83
-      ]
-    },
-    {
       "name": "AgentRegistered",
       "discriminator": [
         191,
@@ -1282,16 +1614,16 @@
       ]
     },
     {
-      "name": "DomainActionRecorded",
+      "name": "DelegationSettled",
       "discriminator": [
-        205,
-        11,
-        168,
-        161,
-        240,
-        103,
-        4,
-        14
+        118,
+        156,
+        81,
+        237,
+        111,
+        131,
+        217,
+        120
       ]
     },
     {
@@ -1397,6 +1729,19 @@
         52,
         44
       ]
+    },
+    {
+      "name": "PaymentMade",
+      "discriminator": [
+        227,
+        251,
+        123,
+        16,
+        133,
+        220,
+        83,
+        242
+      ]
     }
   ],
   "errors": [
@@ -1408,7 +1753,7 @@
     {
       "code": 6001,
       "name": "RecipientNotAllowed",
-      "msg": "Recipient is not in this oath's whitelist."
+      "msg": "Recipient is not on this oath's list."
     },
     {
       "code": 6002,
@@ -1492,103 +1837,133 @@
     },
     {
       "code": 6018,
-      "name": "DomainSetMismatch",
-      "msg": "Domain set does not match the hash committed at creation."
-    },
-    {
-      "code": 6019,
-      "name": "DomainNotAllowed",
-      "msg": "Domain is not in this oath's committed set."
-    },
-    {
-      "code": 6020,
       "name": "UnauthorizedSigner",
       "msg": "Signer is not authorized for this account."
     },
     {
-      "code": 6021,
+      "code": 6019,
       "name": "ProtocolPaused",
       "msg": "Protocol is currently paused."
     },
     {
-      "code": 6022,
+      "code": 6020,
       "name": "StakeBelowMinimum",
       "msg": "Stake amount is below the protocol minimum."
     },
     {
-      "code": 6023,
+      "code": 6021,
       "name": "InvalidDomainProof",
       "msg": "Domain Merkle proof does not match allowed_domains_hash."
     },
     {
-      "code": 6024,
+      "code": 6022,
       "name": "DomainTooLong",
       "msg": "Domain exceeds maximum length."
     },
     {
-      "code": 6025,
+      "code": 6023,
       "name": "MerkleProofTooDeep",
       "msg": "Merkle proof exceeds maximum depth."
     },
     {
-      "code": 6026,
+      "code": 6024,
       "name": "InvalidExtension",
-      "msg": "Extension parameters must strictly expand expiry or caps."
+      "msg": "An extension can only raise limits, and must change something."
     },
     {
-      "code": 6027,
+      "code": 6025,
       "name": "DelegationScopeExceeded",
       "msg": "Delegated sub-oath exceeds parent oath scope, budget, or expiry."
     },
     {
-      "code": 6028,
+      "code": 6026,
       "name": "DelegationDepthExceeded",
       "msg": "Delegation depth exceeds protocol maximum."
     },
     {
-      "code": 6029,
+      "code": 6027,
       "name": "OathNotTerminal",
       "msg": "Oath must be in a terminal state before closing."
     },
     {
-      "code": 6030,
-      "name": "VaultNotEmpty",
-      "msg": "Stake vault must be empty before closing oath."
-    },
-    {
-      "code": 6031,
+      "code": 6028,
       "name": "AgentNameTooLong",
       "msg": "Agent name exceeds maximum length."
     },
     {
-      "code": 6032,
+      "code": 6029,
       "name": "MetadataUriTooLong",
       "msg": "Metadata URI exceeds maximum length."
     },
     {
-      "code": 6033,
+      "code": 6030,
       "name": "KeeperFeeTooHigh",
       "msg": "Keeper fee exceeds protocol maximum."
     },
     {
-      "code": 6034,
+      "code": 6031,
       "name": "ParentOathStillActive",
       "msg": "Parent oath is still active and unexpired; cascade revocation not permitted."
     },
     {
-      "code": 6035,
+      "code": 6032,
       "name": "InvalidDelegationLink",
       "msg": "Delegation link does not match the provided parent and child oaths."
     },
     {
-      "code": 6036,
+      "code": 6033,
       "name": "InvalidReceiptSequence",
       "msg": "Receipt sequence number does not match oath.action_count + 1."
     },
     {
+      "code": 6034,
+      "name": "ClaimWindowOpen",
+      "msg": "Stake cannot be returned until the claim window after expiry has passed."
+    },
+    {
+      "code": 6035,
+      "name": "DelegatedOath",
+      "msg": "A delegated oath cannot be extended; its limits come from its parent."
+    },
+    {
+      "code": 6036,
+      "name": "OathStillReferenced",
+      "msg": "An oath can only be closed after its expiry, and a delegated oath must be settled first."
+    },
+    {
       "code": 6037,
-      "name": "InvalidAgentProfile",
-      "msg": "Provided AgentProfile PDA does not match the oath's agent."
+      "name": "NotUpgradeAuthority",
+      "msg": "Only the program's upgrade authority can initialize the config."
+    },
+    {
+      "code": 6038,
+      "name": "BrokenDelegationChain",
+      "msg": "The accounts passed do not form a delegation chain above this oath."
+    },
+    {
+      "code": 6039,
+      "name": "WrongPurseOwner",
+      "msg": "The purse must be a token account owned by the user who signed the root oath."
+    },
+    {
+      "code": 6040,
+      "name": "PurseNotApproved",
+      "msg": "The user has not approved this oath to spend from the purse."
+    },
+    {
+      "code": 6041,
+      "name": "ParentOathInactive",
+      "msg": "An oath above this one is no longer active."
+    },
+    {
+      "code": 6042,
+      "name": "InvalidSlashAmount",
+      "msg": "Slash amount must be positive and no larger than the stake."
+    },
+    {
+      "code": 6043,
+      "name": "DelegationStillActive",
+      "msg": "The delegated oath is still active, so its budget cannot be settled yet."
     }
   ],
   "types": [
@@ -1725,38 +2100,15 @@
           {
             "name": "spent_after",
             "type": "u64"
-          }
-        ]
-      }
-    },
-    {
-      "name": "ActionRejected",
-      "type": {
-        "kind": "struct",
-        "fields": [
-          {
-            "name": "oath",
-            "type": "pubkey"
           },
           {
-            "name": "action_type",
+            "name": "domain_hash",
             "type": {
-              "defined": {
-                "name": "ActionType"
-              }
+              "array": [
+                "u8",
+                32
+              ]
             }
-          },
-          {
-            "name": "recipient",
-            "type": "pubkey"
-          },
-          {
-            "name": "amount",
-            "type": "u64"
-          },
-          {
-            "name": "reason",
-            "type": "u32"
           }
         ]
       }
@@ -1963,6 +2315,9 @@
           },
           {
             "name": "allowed_domains_hash",
+            "docs": [
+              "Merkle root of the allowed websites, or zero for no website limit."
+            ],
             "type": {
               "array": [
                 "u8",
@@ -2044,46 +2399,21 @@
       }
     },
     {
-      "name": "DomainActionRecorded",
+      "name": "DelegationSettled",
       "type": {
         "kind": "struct",
         "fields": [
           {
-            "name": "oath",
+            "name": "parent_oath",
             "type": "pubkey"
           },
           {
-            "name": "seq",
-            "type": "u32"
-          },
-          {
-            "name": "action_type",
-            "type": {
-              "defined": {
-                "name": "ActionType"
-              }
-            }
-          },
-          {
-            "name": "recipient",
+            "name": "child_oath",
             "type": "pubkey"
           },
           {
-            "name": "amount",
+            "name": "returned_budget",
             "type": "u64"
-          },
-          {
-            "name": "spent_after",
-            "type": "u64"
-          },
-          {
-            "name": "domain_hash",
-            "type": {
-              "array": [
-                "u8",
-                32
-              ]
-            }
           }
         ]
       }
@@ -2455,8 +2785,21 @@
             "type": "pubkey"
           },
           {
-            "name": "transferred_to_user",
+            "name": "awarded_to_user",
             "type": "u64"
+          },
+          {
+            "name": "returned_to_agent",
+            "type": "u64"
+          },
+          {
+            "name": "evidence_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
           }
         ]
       }
@@ -2486,6 +2829,82 @@
           },
           {
             "name": "Expired"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PayArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "domain",
+            "docs": [
+              "The website being paid. The agent states this and the chain cannot see",
+              "whether it is true, so the recipient list is what protects the money."
+            ],
+            "type": "string"
+          },
+          {
+            "name": "merkle_proof",
+            "type": {
+              "vec": {
+                "array": [
+                  "u8",
+                  32
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "PaymentMade",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "oath",
+            "type": "pubkey"
+          },
+          {
+            "name": "root_oath",
+            "type": "pubkey"
+          },
+          {
+            "name": "seq",
+            "type": "u32"
+          },
+          {
+            "name": "recipient",
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "spent_after",
+            "type": "u64"
+          },
+          {
+            "name": "domain_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
           }
         ]
       }
@@ -2553,44 +2972,9 @@
           {
             "name": "domain",
             "docs": [
-              "Bare domain for this action, for example `api.example.com`.",
-              "Empty when the oath committed a zero domain hash."
+              "Bare domain for this action, for example `api.example.com`. May be",
+              "empty when the oath has no website limit."
             ],
-            "type": "string"
-          },
-          {
-            "name": "domain_set",
-            "docs": [
-              "Exact preimage of `allowed_domains_hash`: the sorted domains joined by `,`."
-            ],
-            "type": "string"
-          }
-        ]
-      }
-    },
-    {
-      "name": "RecordActionWithDomainArgs",
-      "type": {
-        "kind": "struct",
-        "fields": [
-          {
-            "name": "action_type",
-            "type": {
-              "defined": {
-                "name": "ActionType"
-              }
-            }
-          },
-          {
-            "name": "recipient",
-            "type": "pubkey"
-          },
-          {
-            "name": "amount",
-            "type": "u64"
-          },
-          {
-            "name": "domain",
             "type": "string"
           },
           {
@@ -2669,20 +3053,33 @@
     {
       "name": "SlashArgs",
       "docs": [
-        "A slash is authorized by an Ed25519 signature from the oracle",
-        "over the bytes `oath_pda || violation_tx_sig`. The caller bundles",
-        "an Ed25519 precompile instruction as ix[0] of the transaction; our",
-        "handler introspects it via the instructions sysvar."
+        "The judge (the config's oracle key) rules off chain and signs exactly what",
+        "it awards. The caller puts an Ed25519 precompile instruction with that",
+        "signature at index 0 of the transaction, and this handler reads it through",
+        "the instructions sysvar.",
+        "",
+        "The program cannot see an off-chain violation. It enforces the ruling and",
+        "its limits; whether the ruling is fair depends on the judge."
       ],
       "type": {
         "kind": "struct",
         "fields": [
           {
-            "name": "violation_tx_sig",
+            "name": "amount",
+            "docs": [
+              "Lamports of stake awarded to the user. The rest returns to the agent."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "evidence_hash",
+            "docs": [
+              "SHA-256 of the evidence the judge ruled on, so anyone can check it later."
+            ],
             "type": {
               "array": [
                 "u8",
-                64
+                32
               ]
             }
           }

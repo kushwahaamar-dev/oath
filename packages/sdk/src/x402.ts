@@ -1,128 +1,233 @@
-import { PublicKey } from "@solana/web3.js";
+import {
+  ComputeBudgetProgram,
+  PublicKey,
+  type Signer,
+  TransactionInstruction,
+  TransactionMessage,
+  VersionedTransaction,
+} from "@solana/web3.js";
 
-import { OATH_HEADERS } from "./constants.js";
+import type { OathClient } from "./client.js";
+import { DEFAULT_PROGRAM_ID } from "./constants.js";
+import { OathViolationError } from "./guard.js";
+import { DomainMerkleTree } from "./merkle.js";
 import { verifyActionScope } from "./scope.js";
-import type { ActionIntent, OathAccountView } from "./types.js";
-
-export interface X402PaymentChallenge {
-  asset: "USDC";
-  amount_micro: string;
-  recipient: string;
-  network: "solana-devnet" | "solana-mainnet";
-  oath_required: boolean;
-}
-
-export type X402VerifyResult =
-  | {
-      ok: true;
-      oath: OathAccountView;
-      oathPda: string;
-      oathTx?: string;
-    }
-  | {
-      ok: false;
-      status: 402 | 403;
-      code: string;
-      message: string;
-    };
 
 /**
- * Server-side x402 + Oath verification helper.
- * Downstream paid APIs call this before serving a request:
- *   - Missing `x-oath-pda` -> 402 Payment/Oath Required
- *   - Invalid, revoked, slashed, expired, or out-of-scope oath -> 403 Forbidden
- *   - Active, in-scope oath -> ok: true
+ * Pays x402 requests (HTTP 402 "Payment Required") from an oath's purse.
+ *
+ * This is x402's `exact` payment on Solana, made the way it allows smart
+ * wallets to: the token transfer happens inside the Oath program.
  */
-export async function verifyX402OathRequest(params: {
-  headers: Headers | Record<string, string | undefined>;
-  fetchOath: (oathPda: PublicKey) => Promise<OathAccountView | null>;
-  expectedIntent?: Partial<ActionIntent>;
-}): Promise<X402VerifyResult> {
-  const getHeader = (name: string): string | undefined => {
-    if (params.headers instanceof Headers) {
-      return params.headers.get(name) ?? undefined;
+
+/**
+ * For shops: the settings that make the official x402 library accept these
+ * payments. `new ExactSvmScheme(signer, undefined, acceptOathPayments)`
+ */
+export const acceptOathPayments = {
+  enableSmartWalletVerification: true,
+  smartWalletAllowedPrograms: [DEFAULT_PROGRAM_ID.toBase58()],
+};
+
+export const X402_NETWORKS = {
+  mainnet: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+  devnet: "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+} as const;
+
+export interface PaymentRequirements {
+  scheme: string;
+  network: string;
+  amount: string;
+  asset: string;
+  payTo: string;
+  maxTimeoutSeconds: number;
+  extra: Record<string, unknown>;
+}
+
+export interface PaymentRequired {
+  x402Version: number;
+  error?: string;
+  resource: { url: string; description?: string; mimeType?: string };
+  accepts: PaymentRequirements[];
+}
+
+export interface SettlementResponse {
+  success: boolean;
+  transaction: string;
+  network: string;
+  payer?: string;
+  errorReason?: string;
+}
+
+const MEMO_PROGRAM_ID = new PublicKey(
+  "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+);
+const PAY_COMPUTE_UNITS = 150_000;
+
+const encode = (value: unknown) =>
+  Buffer.from(JSON.stringify(value)).toString("base64");
+const decode = <T>(header: string) =>
+  JSON.parse(Buffer.from(header, "base64").toString()) as T;
+
+export interface OathPaymentOptions {
+  client: OathClient;
+  agent: Signer;
+  oath: PublicKey;
+  /** The oath's full website list. Needed to prove a website is on it. */
+  websites?: readonly string[];
+}
+
+/**
+ * An `exact` payment scheme for the official x402 clients:
+ * `new x402Client().register("solana:*", new OathPaymentScheme(options))`.
+ */
+export class OathPaymentScheme {
+  readonly scheme = "exact";
+
+  constructor(
+    private readonly options: OathPaymentOptions & {
+      /** The website being paid, for an oath that limits websites. */
+      domain?: string;
+    },
+  ) {}
+
+  async createPaymentPayload(
+    x402Version: number,
+    requirements: PaymentRequirements,
+  ): Promise<{ x402Version: number; payload: { transaction: string } }> {
+    const { client, agent, oath: oathPda, websites, domain } = this.options;
+    const { feePayer, memo } = requirements.extra;
+    if (typeof feePayer !== "string") {
+      throw new Error(
+        "The shop did not say who pays the network fee (extra.feePayer)",
+      );
     }
-    const lower = name.toLowerCase();
-    for (const [k, v] of Object.entries(params.headers)) {
-      if (k.toLowerCase() === lower) return v;
+
+    const [oath, chain] = await Promise.all([
+      client.fetchOath(oathPda),
+      client.fetchChain(oathPda),
+    ]);
+    const payment = {
+      actionType: "Payment" as const,
+      recipient: new PublicKey(requirements.payTo),
+      amount: BigInt(requirements.amount),
+      domain,
+      merkleProof:
+        domain && websites?.length
+          ? new DomainMerkleTree(websites).getProof(domain)
+          : undefined,
+    };
+    const check = oath
+      ? verifyActionScope(oath, payment)
+      : ({
+          allowed: false,
+          code: "OathNotActive",
+          reason: "Oath not found.",
+        } as const);
+    if (!oath || !check.allowed) {
+      const { code, reason } = check as Extract<
+        typeof check,
+        { allowed: false }
+      >;
+      throw new OathViolationError({
+        code,
+        message: reason,
+        oathPda: oathPda.toBase58(),
+        intent: payment,
+      });
     }
-    return undefined;
-  };
 
-  const oathPdaRaw = getHeader(OATH_HEADERS.oathPda);
-  const oathTx = getHeader(OATH_HEADERS.oathTx);
+    const rootPda = chain.at(-1)?.parentOath ?? oathPda;
+    const root = chain.length ? await client.fetchOath(rootPda) : oath;
+    const purse = root && (await client.fetchPurse(root.user, rootPda));
+    if (!purse) throw new Error("This oath has no purse to pay from");
+    if (purse.mint.toBase58() !== requirements.asset) {
+      throw new Error(
+        `The purse holds ${purse.mint.toBase58()}, not ${requirements.asset}`,
+      );
+    }
 
-  if (!oathPdaRaw) {
-    return {
-      ok: false,
-      status: 402,
-      code: "OathHeaderMissing",
-      message: `Missing required ${OATH_HEADERS.oathPda} header.`,
-    };
-  }
-
-  let oathPk: PublicKey;
-  try {
-    oathPk = new PublicKey(oathPdaRaw);
-  } catch {
-    return {
-      ok: false,
-      status: 403,
-      code: "InvalidOathPda",
-      message: "Header x-oath-pda is not a valid Solana public key.",
-    };
-  }
-
-  const oath = await params.fetchOath(oathPk);
-  if (!oath) {
-    return {
-      ok: false,
-      status: 403,
-      code: "OathNotFound",
-      message: `Oath ${oathPdaRaw} not found on-chain.`,
-    };
-  }
-
-  if (oath.status !== "Active") {
-    return {
-      ok: false,
-      status: 403,
-      code: "OathNotActive",
-      message: `Oath is ${oath.status}; refusing service.`,
-    };
-  }
-
-  const now = Math.floor(Date.now() / 1000);
-  if (now >= oath.expiry) {
-    return {
-      ok: false,
-      status: 403,
-      code: "OathExpired",
-      message: "Oath has expired; refusing service.",
-    };
-  }
-
-  if (
-    params.expectedIntent?.actionType &&
-    params.expectedIntent?.recipient !== undefined &&
-    params.expectedIntent?.amount !== undefined
-  ) {
-    const check = verifyActionScope(oath, {
-      actionType: params.expectedIntent.actionType,
-      recipient: params.expectedIntent.recipient,
-      amount: params.expectedIntent.amount,
-      domain: params.expectedIntent.domain,
-      merkleProof: params.expectedIntent.merkleProof,
+    const pay = await client.buildPayIx({
+      ...payment,
+      agent: agent.publicKey,
+      oath: oathPda,
+      purse: purse.address,
+      mint: purse.mint,
+      chain,
     });
-    if (!check.allowed) {
-      return {
-        ok: false,
-        status: 403,
-        code: check.code,
-        message: check.reason,
-      };
-    }
+    const nonce = Buffer.from(
+      crypto.getRandomValues(new Uint8Array(16)),
+    ).toString("hex");
+    const tx = new VersionedTransaction(
+      new TransactionMessage({
+        payerKey: new PublicKey(feePayer),
+        recentBlockhash:
+          typeof requirements.extra.recentBlockhash === "string"
+            ? requirements.extra.recentBlockhash
+            : (await client.connection.getLatestBlockhash()).blockhash,
+        instructions: [
+          ComputeBudgetProgram.setComputeUnitLimit({
+            units: PAY_COMPUTE_UNITS,
+          }),
+          ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 1 }),
+          pay,
+          new TransactionInstruction({
+            programId: MEMO_PROGRAM_ID,
+            keys: [],
+            data: Buffer.from(typeof memo === "string" ? memo : nonce),
+          }),
+        ],
+      }).compileToV0Message(),
+    );
+    tx.sign([agent]);
+    return {
+      x402Version,
+      payload: { transaction: Buffer.from(tx.serialize()).toString("base64") },
+    };
   }
+}
 
-  return { ok: true, oath, oathPda: oathPdaRaw, oathTx };
+/**
+ * `fetch` that can pay. If the site answers 402 it pays from the oath's purse
+ * and asks again, once. If the oath does not allow the payment it throws an
+ * `OathViolationError` and nothing is sent.
+ */
+export function createOathFetch(
+  options: OathPaymentOptions & { fetch?: typeof fetch; network?: string },
+): typeof fetch {
+  const send = options.fetch ?? fetch;
+  return async (input, init) => {
+    const request = new Request(input, init);
+    const first = await send(request.clone());
+    const header = first.headers.get("payment-required");
+    if (first.status !== 402 || !header) return first;
+
+    const required = decode<PaymentRequired>(header);
+    const accepted = required.accepts.find(
+      (a) =>
+        a.scheme === "exact" &&
+        (options.network
+          ? a.network === options.network
+          : a.network.startsWith("solana:")),
+    );
+    if (!accepted) return first;
+
+    // After a redirect, the site asking for money is not the one we called.
+    const site = new URL(first.url || request.url).hostname;
+    const { payload, x402Version } = await new OathPaymentScheme({
+      ...options,
+      domain: site,
+    }).createPaymentPayload(required.x402Version, accepted);
+    request.headers.set(
+      "payment-signature",
+      encode({ x402Version, resource: required.resource, accepted, payload }),
+    );
+    return send(request);
+  };
+}
+
+/** What the shop said about the payment, from its `PAYMENT-RESPONSE` header. */
+export function readSettlement(response: Response): SettlementResponse | null {
+  const header = response.headers.get("payment-response");
+  return header ? decode<SettlementResponse>(header) : null;
 }
