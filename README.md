@@ -59,7 +59,7 @@ It won't make an agent wise. If a shop is on your list, a tricked agent can stil
 - Four AI agents were told to break it, one each for the money, the stake, the hiring and the client. What they found is either fixed and tested, or written down in the threat model.
 - One test plays random sequences of everything people can do, and compares every balance with a separate model of the rules.
 - Another asks the program and the SDK about 2,500 random payments and requires the same answer from both.
-- We replayed the attack payments in [AgentDojo's](evals/agentdojo) banking tasks, a public benchmark of attacks on AI agents. None of the 54 was paid. Four of the six honest payments did when the list came from the user's request alone, and all six once the user had named every receiver.
+- We replayed the attack payments in [AgentDojo's](evals/agentdojo) banking tasks, a public benchmark of attacks on AI agents. None of the 54 went through. Of the six honest payments, four went through when the list came from the user's request alone, and all six once the user had named every receiver.
 
 ## What is in here
 
@@ -74,7 +74,7 @@ It won't make an agent wise. If a shop is on your list, a tricked agent can stil
 
 ## Work on it
 
-You need Node 22 or newer. Everything except changing the program works without Rust, because the compiled program is in the repository.
+You need Node 22.18 or newer. Everything except changing the program works without Rust, because the compiled program is in the repository.
 
 ```
 npm install
