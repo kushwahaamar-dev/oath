@@ -108,3 +108,7 @@
   height: auto;
   clip-path: none;
 }
+
+.yourWay button {
+  justify-self: start;
+}

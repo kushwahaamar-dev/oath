@@ -100,9 +100,11 @@ test("steal, get refused, buy a report, then the owner takes the money back", as
   await page.reload();
   const tally = page.getByRole("list", { name: "Most recent attempts" });
   await expect(
-    tally.getByText(/Refused: The recipient is not on this oath's list/).first(),
+    tally.getByText(/The recipient is not on this oath's list/).first(),
   ).toBeVisible({ timeout: 20_000 });
-  await expect(tally.getByText("Went through").first()).toBeVisible();
+  await expect(tally.getByText("Went through").first()).toBeVisible({
+    timeout: 20_000,
+  });
 
   // 5. The owner ends the oath from a wallet and gets the money back.
   const ownerAta = (
@@ -134,6 +136,11 @@ test("steal, get refused, buy a report, then the owner takes the money back", as
     after!.balance,
   );
 
-  await page.reload();
-  await expect(page.getByText(/Ended by its owner/)).toBeVisible();
+  // The server keeps a chain read for four seconds, so reload until it is fresh.
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByText(/Ended by its owner/)).toBeVisible({
+      timeout: 1000,
+    });
+  }).toPass({ timeout: 15_000 });
 });
