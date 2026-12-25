@@ -1,4 +1,8 @@
 import { Keypair } from "@solana/web3.js";
+import {
+  deriveDelegationLinkPda,
+  deriveOathPdas,
+} from "@oath-protocol/sdk";
 import { describe, expect, it } from "vitest";
 
 import { runCli } from "../src/index.js";
@@ -38,8 +42,10 @@ describe("@oath-protocol/cli", () => {
   });
 
   it("derives deterministic Oath, StakeVault, and DelegationLink PDAs", async () => {
-    const user = Keypair.generate().publicKey.toBase58();
-    const agent = Keypair.generate().publicKey.toBase58();
+    const userPk = Keypair.generate().publicKey;
+    const agentPk = Keypair.generate().publicKey;
+    const user = userPk.toBase58();
+    const agent = agentPk.toBase58();
     const res = await runCli([
       "pda",
       "--user",
@@ -56,8 +62,16 @@ describe("@oath-protocol/cli", () => {
       stakeVaultPda: string;
       delegationLinkPda: string;
     };
-    expect(parsed.oathPda).toBeTruthy();
-    expect(parsed.stakeVaultPda).toBeTruthy();
-    expect(parsed.delegationLinkPda).toBeTruthy();
+    const { oath, vault } = deriveOathPdas(userPk, agentPk, 7n);
+    const [link] = deriveDelegationLinkPda(oath);
+    expect(parsed.oathPda).toBe(oath.toBase58());
+    expect(parsed.stakeVaultPda).toBe(vault.toBase58());
+    expect(parsed.delegationLinkPda).toBe(link.toBase58());
+  });
+
+  it("rejects a non-numeric --limit", async () => {
+    const res = await runCli(["list", "--limit", "abc"]);
+    expect(res.exitCode).toBe(1);
+    expect(res.stderr).toContain("--limit");
   });
 });

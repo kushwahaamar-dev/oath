@@ -67,9 +67,15 @@ describe("@oath-protocol/sdk", () => {
     const [cfg] = deriveConfigPda(DEFAULT_PROGRAM_ID);
     const [prof] = deriveAgentProfilePda(agent, DEFAULT_PROGRAM_ID);
     const [link] = deriveDelegationLinkPda(a.oath, DEFAULT_PROGRAM_ID);
-    expect(cfg).toBeInstanceOf(PublicKey);
-    expect(prof).toBeInstanceOf(PublicKey);
-    expect(link).toBeInstanceOf(PublicKey);
+    const find = (...seeds: Buffer[]) =>
+      PublicKey.findProgramAddressSync(seeds, DEFAULT_PROGRAM_ID)[0];
+    expect(cfg.toBase58()).toBe(find(Buffer.from("config")).toBase58());
+    expect(prof.toBase58()).toBe(
+      find(Buffer.from("agent"), agent.toBuffer()).toBase58(),
+    );
+    expect(link.toBase58()).toBe(
+      find(Buffer.from("delegation"), a.oath.toBuffer()).toBase58(),
+    );
   });
 
   it("builds and verifies sorted-pair SHA-256 DomainMerkleTree proofs", () => {

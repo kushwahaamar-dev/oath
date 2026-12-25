@@ -1,4 +1,8 @@
 import { Keypair } from "@solana/web3.js";
+import {
+  deriveActionReceiptPda,
+  deriveOathPdas,
+} from "@oath-protocol/sdk";
 import { describe, expect, it } from "vitest";
 
 import { MCP_TOOLS, handleJsonRpcMessage } from "../src/index.js";
@@ -55,6 +59,8 @@ describe("@oath-protocol/mcp", () => {
       .content[0]!.text;
     expect(JSON.parse(tplText)).toMatchObject({ id: "defi-swap-guard" });
 
+    const pdaUser = Keypair.generate().publicKey;
+    const pdaAgent = Keypair.generate().publicKey;
     const pdaRes = await handleJsonRpcMessage({
       jsonrpc: "2.0",
       id: 5,
@@ -62,8 +68,8 @@ describe("@oath-protocol/mcp", () => {
       params: {
         name: "oath_derive_pda",
         arguments: {
-          user: Keypair.generate().publicKey.toBase58(),
-          agent: Keypair.generate().publicKey.toBase58(),
+          user: pdaUser.toBase58(),
+          agent: pdaAgent.toBase58(),
           oath_id: "99",
           receipt_seq: 1,
         },
@@ -72,7 +78,10 @@ describe("@oath-protocol/mcp", () => {
     const pdaText = (pdaRes?.result as { content: Array<{ text: string }> })
       .content[0]!.text;
     const parsedPda = JSON.parse(pdaText) as Record<string, string>;
-    expect(parsedPda.oath_pda).toBeTruthy();
-    expect(parsedPda.action_receipt_pda).toBeTruthy();
+    const { oath } = deriveOathPdas(pdaUser, pdaAgent, 99n);
+    expect(parsedPda.oath_pda).toBe(oath.toBase58());
+    expect(parsedPda.action_receipt_pda).toBe(
+      deriveActionReceiptPda(oath, 1)[0].toBase58(),
+    );
   });
 });

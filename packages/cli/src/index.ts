@@ -233,6 +233,13 @@ export async function runCli(argv: string[]): Promise<CliResult> {
       const agentFilter = flagString(flags, "agent");
       const statusFilter = flagString(flags, "status") as OathStatus | undefined;
       const limit = Number(flagString(flags, "limit") ?? "20");
+      if (!Number.isFinite(limit)) {
+        return {
+          exitCode: 1,
+          stdout: "",
+          stderr: "Error: --limit must be a number.\n",
+        };
+      }
 
       let oaths = await client.fetchAllOaths();
       if (userFilter) {
