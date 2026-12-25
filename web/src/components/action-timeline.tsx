@@ -168,5 +168,3 @@ function humanKind(kind: string): string {
       return kind;
   }
 }
-
-export { explorerTx, explorerAddress } from "@/lib/explorer";

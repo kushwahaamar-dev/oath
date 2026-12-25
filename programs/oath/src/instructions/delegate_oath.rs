@@ -2,13 +2,13 @@ use anchor_lang::prelude::*;
 use anchor_lang::system_program;
 
 use crate::constants::{
-    DELEGATION_SEED, MAX_ALLOWED_ACTION_TYPES, MAX_ALLOWED_RECIPIENTS, MAX_DELEGATION_DEPTH,
-    MAX_PURPOSE_URI_LEN, OATH_SEED, VAULT_SEED,
+    CONFIG_SEED, DELEGATION_SEED, MAX_ALLOWED_ACTION_TYPES, MAX_ALLOWED_RECIPIENTS,
+    MAX_DELEGATION_DEPTH, MAX_PURPOSE_URI_LEN, OATH_SEED, VAULT_SEED,
 };
 use crate::errors::OathError;
 use crate::events::{OathCreated, OathDelegated};
 use crate::instructions::create_oath::{has_duplicates, CreateOathArgs};
-use crate::state::{DelegationLink, Oath, OathStatus};
+use crate::state::{load_if_initialized, DelegationLink, Oath, OathStatus, ProtocolConfig};
 
 #[derive(Accounts)]
 #[instruction(args: CreateOathArgs)]
@@ -22,16 +22,20 @@ pub struct DelegateOath<'info> {
     pub sub_agent: Signer<'info>,
 
     #[account(
+        mut,
         constraint = parent_oath.agent == delegator.key() @ OathError::UnauthorizedSigner,
     )]
     pub parent_oath: Account<'info, Oath>,
 
-    /// Optional delegation link of the parent oath, used to enforce max delegation depth.
-    #[account(
-        seeds = [DELEGATION_SEED, parent_oath.key().as_ref()],
-        bump = parent_delegation.bump,
-    )]
-    pub parent_delegation: Option<Account<'info, DelegationLink>>,
+    /// CHECK: the parent's delegation link PDA, always passed so the depth
+    /// limit cannot be skipped. It is uninitialized when the parent is a root
+    /// oath; read with `load_if_initialized`.
+    #[account(seeds = [DELEGATION_SEED, parent_oath.key().as_ref()], bump)]
+    pub parent_delegation: UncheckedAccount<'info>,
+
+    /// CHECK: the config PDA, read with `load_if_initialized`.
+    #[account(seeds = [CONFIG_SEED], bump)]
+    pub config: UncheckedAccount<'info>,
 
     #[account(
         init,
@@ -67,13 +71,17 @@ pub struct DelegateOath<'info> {
 }
 
 pub fn handler(ctx: Context<DelegateOath>, args: CreateOathArgs) -> Result<()> {
-    let parent = &ctx.accounts.parent_oath;
+    let parent = &mut ctx.accounts.parent_oath;
     let now = Clock::get()?.unix_timestamp;
 
     require!(parent.status == OathStatus::Active, OathError::OathNotActive);
     require!(now < parent.expiry, OathError::OathExpired);
 
-    let depth = match &ctx.accounts.parent_delegation {
+    if let Some(config) = load_if_initialized::<ProtocolConfig>(&ctx.accounts.config)? {
+        config.check_new_stake(args.stake_amount)?;
+    }
+
+    let depth = match load_if_initialized::<DelegationLink>(&ctx.accounts.parent_delegation)? {
         Some(link) => link
             .depth
             .checked_add(1)
@@ -82,7 +90,6 @@ pub fn handler(ctx: Context<DelegateOath>, args: CreateOathArgs) -> Result<()> {
     };
     require!(depth <= MAX_DELEGATION_DEPTH, OathError::DelegationDepthExceeded);
 
-    // Basic child oath validation.
     require!(args.stake_amount > 0, OathError::ZeroStake);
     require!(args.spend_cap > 0, OathError::InvalidCaps);
     require!(
@@ -119,7 +126,6 @@ pub fn handler(ctx: Context<DelegateOath>, args: CreateOathArgs) -> Result<()> {
     );
     require!(args.expiry > now, OathError::ExpiryInPast);
 
-    // Cryptographic strict-subset narrowing checks against parent oath.
     if parent.allowed_domains_hash != [0u8; 32] {
         require!(
             args.allowed_domains_hash != [0u8; 32],
@@ -151,7 +157,13 @@ pub fn handler(ctx: Context<DelegateOath>, args: CreateOathArgs) -> Result<()> {
         );
     }
 
-    // Sub-agent stakes its own SOL collateral into the child vault.
+    // The child's cap is carved out of the parent's budget so the parent
+    // cannot also spend it or hand it to another sub-agent.
+    parent.spent = parent
+        .spent
+        .checked_add(args.spend_cap)
+        .ok_or(OathError::MathOverflow)?;
+
     let cpi_ctx = CpiContext::new(
         ctx.accounts.system_program.to_account_info(),
         system_program::Transfer {

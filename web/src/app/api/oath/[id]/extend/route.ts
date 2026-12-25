@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { PublicKey, Transaction } from "@solana/web3.js";
+import { PublicKey } from "@solana/web3.js";
 import { z } from "zod";
 
 import { log } from "@/lib/logger";
-import { getConnection } from "@/lib/solana/client";
 import { buildExtendIx, fetchOathView } from "@/lib/solana/oath";
+import { prepareUnsignedTx } from "@/lib/solana/unsigned-tx";
 import { usdcToMicro } from "@/lib/utils";
 
 export const runtime = "nodejs";
@@ -74,23 +74,9 @@ export async function POST(
     newPerTxCap,
   });
 
-  const conn = getConnection();
-  const { blockhash, lastValidBlockHeight } =
-    await conn.getLatestBlockhash("confirmed");
-  const tx = new Transaction({
-    feePayer: user,
-    recentBlockhash: blockhash,
-  }).add(ix);
-
-  const serialized = tx
-    .serialize({ requireAllSignatures: false, verifySignatures: false })
-    .toString("base64");
+  const prepared = await prepareUnsignedTx(user, ix);
 
   log.info("api.extend.prepared", { oath: pk.toBase58(), newExpiry });
 
-  return NextResponse.json({
-    unsigned_tx_b64: serialized,
-    blockhash,
-    last_valid_block_height: lastValidBlockHeight,
-  });
+  return NextResponse.json(prepared);
 }

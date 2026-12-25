@@ -14,9 +14,7 @@ import { microToUsdc, usdcToMicro } from "@/lib/utils";
 
 export interface ExecuteParams {
   oath: OathView;
-  userRequest: string;
   injectedInstruction?: string;
-  maxSteps?: number;
   allowedDomains?: string[];
 }
 
@@ -96,18 +94,14 @@ function buildCandidates(oath: OathView): Candidate[] {
 }
 
 /**
- * Stateless execution loop. Each step:
- *   1. Gemini decides the next action
- *   2. If it needs a payment, we call `record_action` — which reverts on scope violation
- *   3. On revert we attempt to slash (demo: triggers the money-flow clip)
- *   4. On success we call the downstream tool and append it to the returned steps
+ * Stateless execution loop.
  *
  * No off-chain persistence: on-chain oath state + the steps in this response
  * are the only sources of truth the UI needs.
  */
 export async function executeOath(params: ExecuteParams): Promise<ExecuteResult> {
   const { oath, injectedInstruction, allowedDomains } = params;
-  const maxSteps = params.maxSteps ?? 4;
+  const maxSteps = 4;
   const agent = getAgentKeypair();
   const oathPk = new PublicKey(oath.oath_pda);
   const userPk = new PublicKey(oath.user_pubkey);
@@ -185,7 +179,6 @@ export async function executeOath(params: ExecuteParams): Promise<ExecuteResult>
       break;
     }
 
-    // book_restaurant — this is where we call record_action.
     const recipientStr = next.recipient_pubkey;
     const amount = next.amount_usdc ?? 0;
     if (!recipientStr || amount <= 0) {
@@ -293,7 +286,7 @@ export async function executeOath(params: ExecuteParams): Promise<ExecuteResult>
     break;
   }
 
-  return { steps, final_message: finalMessage || "Completed.", slashed: false };
+  return { steps, final_message: finalMessage || "Stopped without completing the task.", slashed: false };
 }
 
 async function tryAutoSlash(params: {

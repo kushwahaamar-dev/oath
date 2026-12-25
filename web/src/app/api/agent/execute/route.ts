@@ -36,7 +36,6 @@ export async function POST(req: Request): Promise<Response> {
     }
     const result = await executeOath({
       oath: view,
-      userRequest: parsed.data.user_request,
       injectedInstruction: parsed.data.injected_instruction,
       allowedDomains: parsed.data.allowed_domains,
     });
@@ -51,9 +50,9 @@ export async function POST(req: Request): Promise<Response> {
     return NextResponse.json(
       {
         steps: [],
-        final_message: `Execution crashed: ${msg}`,
+        final_message: "Execution failed. See server logs for details.",
         slashed: false,
-        error: msg,
+        error: "execution failed",
       },
       { status: 500 },
     );

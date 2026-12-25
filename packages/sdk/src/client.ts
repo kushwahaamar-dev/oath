@@ -351,6 +351,7 @@ export class OathClient {
         agent: params.agent,
         oath,
         stakeVault: vault,
+        config: deriveConfigPda(this.programId)[0],
         agentProfile: params.agentProfile ?? null,
         systemProgram: SystemProgram.programId,
       })
@@ -558,6 +559,7 @@ export class OathClient {
         user: params.user,
         oath: params.oath,
         stakeVault: params.vault,
+        systemProgram: SystemProgram.programId,
       })
       .instruction();
   }
@@ -569,7 +571,6 @@ export class OathClient {
     vault: PublicKey;
     violationTxSig: Uint8Array;
     oraclePrivateKey: Uint8Array;
-    config?: PublicKey | null;
     agentProfile?: PublicKey | null;
   }): Promise<Transaction> {
     const ed25519Ix = buildEd25519AttestationIx({
@@ -585,7 +586,7 @@ export class OathClient {
         user: params.user,
         stakeVault: params.vault,
         instructionsSysvar: SYSVAR_INSTRUCTIONS_PUBKEY,
-        config: params.config ?? null,
+        config: deriveConfigPda(this.programId)[0],
         agentProfile: params.agentProfile ?? null,
         systemProgram: SystemProgram.programId,
       })

@@ -26,6 +26,9 @@ export async function GET(): Promise<Response> {
     });
   } catch (err) {
     log.error("dashboard.feed.failed", { err: String(err) });
-    return NextResponse.json({ oaths: [], violations: [], total: 0 });
+    return NextResponse.json(
+      { error: "failed to load oaths" },
+      { status: 502 },
+    );
   }
 }

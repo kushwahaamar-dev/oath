@@ -2,7 +2,7 @@
 
 import { useWallet } from "@solana/wallet-adapter-react";
 
-import { explorerAddress } from "@/components/action-timeline";
+import { explorerAddress } from "@/lib/explorer";
 import { Badge } from "@/components/ui/badge";
 import { shortPubkey } from "@/lib/utils";
 

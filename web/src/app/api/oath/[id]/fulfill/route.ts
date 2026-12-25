@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { PublicKey, Transaction } from "@solana/web3.js";
+import { PublicKey } from "@solana/web3.js";
 
 import { log } from "@/lib/logger";
-import { getConnection } from "@/lib/solana/client";
 import { buildFulfillIx, fetchOathView } from "@/lib/solana/oath";
+import { prepareUnsignedTx } from "@/lib/solana/unsigned-tx";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,23 +38,9 @@ export async function POST(
     vault: new PublicKey(view.stake_vault),
   });
 
-  const conn = getConnection();
-  const { blockhash, lastValidBlockHeight } =
-    await conn.getLatestBlockhash("confirmed");
-  const tx = new Transaction({
-    feePayer: user,
-    recentBlockhash: blockhash,
-  }).add(ix);
-
-  const serialized = tx
-    .serialize({ requireAllSignatures: false, verifySignatures: false })
-    .toString("base64");
+  const prepared = await prepareUnsignedTx(user, ix);
 
   log.info("api.fulfill.prepared", { oath: pk.toBase58() });
 
-  return NextResponse.json({
-    unsigned_tx_b64: serialized,
-    blockhash,
-    last_valid_block_height: lastValidBlockHeight,
-  });
+  return NextResponse.json(prepared);
 }

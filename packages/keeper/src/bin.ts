@@ -41,7 +41,18 @@ async function tick() {
 
 await tick();
 if (!once) {
+  let running = false;
   setInterval(() => {
-    void tick();
+    if (running) return;
+    running = true;
+    tick()
+      .catch((err: unknown) => {
+        process.stderr.write(
+          `keeper tick failed: ${err instanceof Error ? err.message : String(err)}\n`,
+        );
+      })
+      .finally(() => {
+        running = false;
+      });
   }, intervalSec * 1000);
 }

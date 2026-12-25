@@ -66,7 +66,6 @@ export default async function OathDetailPage({
             <span>oath #{view.oath_id}</span>
           </nav>
 
-          {/* Dossier header */}
           <section className="chamber-surface overflow-hidden rounded-[28px] border border-white/10">
             <div className="flex items-center justify-between border-b border-white/10 px-6 py-4 font-mono text-[10px] uppercase tracking-[0.28em] text-muted-foreground">
               <span>Oath dossier · Solana devnet</span>
@@ -92,7 +91,6 @@ export default async function OathDetailPage({
               </a>
             </div>
 
-            {/* Metrics rail */}
             <div className="grid grid-cols-2 divide-x divide-y divide-white/5 border-y border-white/10 md:grid-cols-4 md:divide-y-0">
               <Cell
                 label="Spent"
@@ -120,7 +118,6 @@ export default async function OathDetailPage({
               />
             </div>
 
-            {/* Parties */}
             <div className="grid grid-cols-1 divide-y divide-white/5 border-b border-white/10 md:grid-cols-2 md:divide-x md:divide-y-0">
               <Party role="User · beneficiary" pubkey={view.user_pubkey} />
               <Party
@@ -130,7 +127,6 @@ export default async function OathDetailPage({
               />
             </div>
 
-            {/* Scope */}
             <div className="space-y-5 px-6 py-6">
               <div>
                 <div className="mb-2 font-mono text-[10px] uppercase tracking-[0.28em] text-muted-foreground">
@@ -169,7 +165,6 @@ export default async function OathDetailPage({
               </div>
             </div>
 
-            {/* Audit strip */}
             <div className="grid grid-cols-3 divide-x divide-white/5 border-t border-white/10 text-center">
               <Audit label="Created" value={formatShort(createdIso)} />
               <Audit label="Vault" value={shortPubkey(view.stake_vault, 4)} mono />
@@ -180,7 +175,6 @@ export default async function OathDetailPage({
               />
             </div>
 
-            {/* Lifecycle actions */}
             {view.status === "Active" ? (
               <OathLifecycleActions
                 oathPda={view.oath_pda}

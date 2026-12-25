@@ -116,13 +116,3 @@ pub enum OathError {
     #[msg("Provided AgentProfile PDA does not match the oath's agent.")]
     InvalidAgentProfile,
 }
-
-pub fn is_scope_violation(err: &OathError) -> bool {
-    matches!(
-        err,
-        OathError::UnauthorizedActionType
-            | OathError::RecipientNotAllowed
-            | OathError::DomainNotAllowed
-            | OathError::InvalidDomainProof
-    )
-}

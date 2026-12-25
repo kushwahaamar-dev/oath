@@ -3,6 +3,11 @@ import { PublicKey } from "@solana/web3.js";
 
 export const OATH_SEED = Buffer.from("oath");
 export const VAULT_SEED = Buffer.from("vault");
+export const CONFIG_SEED = Buffer.from("config");
+
+export function deriveConfigPda(programId: PublicKey): PublicKey {
+  return PublicKey.findProgramAddressSync([CONFIG_SEED], programId)[0];
+}
 
 /** Derive the `(oath, stake_vault)` PDA pair for an (user, agent, id) triple. */
 export function deriveOathPdas(

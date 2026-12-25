@@ -12,7 +12,7 @@ import {
 import type { ActionType, OathStatus, OathView } from "@/lib/types";
 import { log } from "@/lib/logger";
 import { getConnection, getOathProgram, programId } from "./client";
-import { deriveOathPdas } from "./pda";
+import { deriveConfigPda, deriveOathPdas } from "./pda";
 
 /** ActionType <-> Anchor enum variant object. */
 export function actionTypeToVariant(t: ActionType): Record<string, object> {
@@ -105,6 +105,7 @@ export async function buildCreateOathIx(params: {
       agent: params.agent,
       oath,
       stakeVault: vault,
+      config: deriveConfigPda(programId()),
       agentProfile: null,
       systemProgram: SystemProgram.programId,
     } as never)
@@ -165,7 +166,7 @@ export async function slashOath(params: {
       user: params.user,
       stakeVault: params.vault,
       instructionsSysvar: SYSVAR_INSTRUCTIONS_PUBKEY,
-      config: null,
+      config: deriveConfigPda(programId()),
       agentProfile: null,
       systemProgram: SystemProgram.programId,
     } as never)

@@ -2,11 +2,12 @@ use anchor_lang::prelude::*;
 use anchor_lang::system_program;
 
 use crate::constants::{
-    MAX_ALLOWED_ACTION_TYPES, MAX_ALLOWED_RECIPIENTS, MAX_PURPOSE_URI_LEN, OATH_SEED, VAULT_SEED,
+    CONFIG_SEED, MAX_ALLOWED_ACTION_TYPES, MAX_ALLOWED_RECIPIENTS, MAX_PURPOSE_URI_LEN, OATH_SEED,
+    VAULT_SEED,
 };
 use crate::errors::OathError;
 use crate::events::OathCreated;
-use crate::state::{ActionType, AgentProfile, Oath, OathStatus};
+use crate::state::{load_if_initialized, ActionType, AgentProfile, Oath, OathStatus, ProtocolConfig};
 
 /// Arguments for `create_oath`, packaged into a struct so instruction
 /// introspection (and the generated IDL) stays clean.
@@ -54,6 +55,11 @@ pub struct CreateOath<'info> {
     )]
     pub stake_vault: SystemAccount<'info>,
 
+    /// CHECK: the config PDA, always passed so pause and minimum stake cannot
+    /// be skipped; read with `load_if_initialized`.
+    #[account(seeds = [CONFIG_SEED], bump)]
+    pub config: UncheckedAccount<'info>,
+
     #[account(mut)]
     pub agent_profile: Option<Account<'info, AgentProfile>>,
 
@@ -61,6 +67,9 @@ pub struct CreateOath<'info> {
 }
 
 pub fn handler(ctx: Context<CreateOath>, args: CreateOathArgs) -> Result<()> {
+    if let Some(config) = load_if_initialized::<ProtocolConfig>(&ctx.accounts.config)? {
+        config.check_new_stake(args.stake_amount)?;
+    }
     require!(args.stake_amount > 0, OathError::ZeroStake);
     require!(args.spend_cap > 0, OathError::InvalidCaps);
     require!(

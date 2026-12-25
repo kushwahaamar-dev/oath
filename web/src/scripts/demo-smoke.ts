@@ -213,7 +213,6 @@ async function scene2Attack(
     ok("scope violation caught by on-chain program");
   }
 
-  // Slash via oracle attestation.
   let oraclePriv: Uint8Array;
   try {
     oraclePriv = loadOracleSecret();
@@ -221,7 +220,6 @@ async function scene2Attack(
     warn("oracle.json not found — slash step skipped; on-chain violation still visible");
     return;
   }
-  // Use dynamic import to avoid pulling slashOath into any hot path.
   const { slashOath } = await import("@/lib/solana/oath");
   const slashSig = await slashOath({
     slasher: userKp,

@@ -117,7 +117,6 @@ export default function DocsPage(): JSX.Element {
             </div>
           </header>
 
-          {/* 3-column capability cards */}
           <section className="grid gap-4 md:grid-cols-3">
             <FeatureCard
               icon={<ShieldCheck className="h-4 w-4 text-[hsl(var(--oath-ok))]" />}
@@ -136,10 +135,8 @@ export default function DocsPage(): JSX.Element {
             />
           </section>
 
-          {/* Interactive live devnet simulator */}
           <ScopePlayground />
 
-          {/* SDK snippet */}
           <section className="chamber-surface rounded-[24px] border border-white/10 p-6 space-y-4">
             <div className="flex items-center justify-between">
               <div>
@@ -157,7 +154,6 @@ export default function DocsPage(): JSX.Element {
             </pre>
           </section>
 
-          {/* CLI & External Verifier side-by-side */}
           <section className="grid gap-6 md:grid-cols-2">
             <div className="chamber-surface rounded-[24px] border border-white/10 p-6 space-y-3">
               <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.28em] text-muted-foreground">
@@ -185,7 +181,6 @@ export default function DocsPage(): JSX.Element {
             </div>
           </section>
 
-          {/* Instruction matrix */}
           <section className="chamber-surface overflow-hidden rounded-[24px] border border-white/10">
             <div className="border-b border-white/10 px-6 py-4">
               <div className="font-mono text-[10px] uppercase tracking-[0.28em] text-muted-foreground">

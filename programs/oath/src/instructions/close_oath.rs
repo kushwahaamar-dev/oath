@@ -4,6 +4,7 @@ use crate::constants::VAULT_SEED;
 use crate::errors::OathError;
 use crate::events::OathClosed;
 use crate::state::Oath;
+use crate::vault;
 
 #[derive(Accounts)]
 pub struct CloseOath<'info> {
@@ -18,19 +19,29 @@ pub struct CloseOath<'info> {
     pub oath: Account<'info, Oath>,
 
     #[account(
+        mut,
         seeds = [VAULT_SEED, oath.key().as_ref()],
         bump = oath.vault_bump,
     )]
     pub stake_vault: SystemAccount<'info>,
+
+    pub system_program: Program<'info, System>,
 }
 
 pub fn handler(ctx: Context<CloseOath>) -> Result<()> {
     let oath = &ctx.accounts.oath;
     require!(oath.is_terminal(), OathError::OathNotTerminal);
-    require!(
-        ctx.accounts.stake_vault.lamports() == 0,
-        OathError::VaultNotEmpty
-    );
+
+    // Anyone can donate lamports to the vault address; return them to the
+    // user so a stray transfer cannot block closing.
+    vault::drain_vault(
+        &ctx.accounts.stake_vault,
+        &ctx.accounts.user.to_account_info(),
+        &ctx.accounts.system_program,
+        ctx.accounts.stake_vault.lamports(),
+        &oath.key(),
+        oath.vault_bump,
+    )?;
 
     emit!(OathClosed {
         oath: oath.key(),

@@ -132,6 +132,7 @@ export type Oath = {
         },
         {
           "name": "stakeVault",
+          "writable": true,
           "pda": {
             "seeds": [
               {
@@ -150,6 +151,10 @@ export type Oath = {
               }
             ]
           }
+        },
+        {
+          "name": "systemProgram",
+          "address": "11111111111111111111111111111111"
         }
       ],
       "args": []
@@ -232,6 +237,27 @@ export type Oath = {
           }
         },
         {
+          "name": "config",
+          "docs": [
+            "be skipped; read with `load_if_initialized`."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
           "name": "agentProfile",
           "writable": true,
           "optional": true
@@ -285,14 +311,15 @@ export type Oath = {
           "signer": true
         },
         {
-          "name": "parentOath"
+          "name": "parentOath",
+          "writable": true
         },
         {
           "name": "parentDelegation",
           "docs": [
-            "Optional delegation link of the parent oath, used to enforce max delegation depth."
+            "limit cannot be skipped. It is uninitialized when the parent is a root",
+            "oath; read with `load_if_initialized`."
           ],
-          "optional": true,
           "pda": {
             "seeds": [
               {
@@ -313,6 +340,24 @@ export type Oath = {
               {
                 "kind": "account",
                 "path": "parentOath"
+              }
+            ]
+          }
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
               }
             ]
           }
@@ -1001,7 +1046,9 @@ export type Oath = {
         },
         {
           "name": "config",
-          "optional": true,
+          "docs": [
+            "bypassed; read with `load_if_initialized`."
+          ],
           "pda": {
             "seeds": [
               {

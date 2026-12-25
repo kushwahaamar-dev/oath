@@ -113,4 +113,20 @@ describe("oath verify & x402 on-chain gate routes", () => {
     );
     expect(challenge.status).toBe(402);
   });
+
+  it("POST /api/x402/book refuses a payment header without x-oath-pda", async () => {
+    const res = await x402BookPost(
+      new Request("http://localhost/api/x402/book", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-payment": "sig_123" },
+        body: JSON.stringify({
+          restaurant: "Uchi",
+          party_size: 4,
+          time_iso: "2026-12-05T19:00:00Z",
+          price_usdc: 50,
+        }),
+      }),
+    );
+    expect(res.status).toBe(403);
+  });
 });
