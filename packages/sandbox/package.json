@@ -1,0 +1,30 @@
+{
+  "name": "@oath-protocol/sandbox",
+  "version": "0.3.0",
+  "private": true,
+  "description": "The real Oath program running in memory, behind an ordinary web3.js Connection.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc -b",
+    "prepack": "tsc -b"
+  },
+  "dependencies": {
+    "@oath-protocol/sdk": "^0.3.0",
+    "@solana/kit": "^8.7.0",
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "^1.95.3",
+    "@x402/core": "^2.35.0",
+    "@x402/svm": "^2.35.0",
+    "bs58": "^6.0.0",
+    "litesvm": "^0.8.0"
+  }
+}

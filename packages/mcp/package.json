@@ -10,17 +10,11 @@
   "types": "./dist/index.d.ts",
   "license": "MIT",
   "scripts": {
-    "build": "tsc -p tsconfig.json && chmod +x dist/bin.js",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run"
+    "build": "tsc -b",
+    "prepack": "tsc -b"
   },
   "dependencies": {
-    "@oath-protocol/sdk": "file:../sdk",
+    "@oath-protocol/sdk": "^0.3.0",
     "@solana/web3.js": "^1.95.3"
-  },
-  "devDependencies": {
-    "@types/node": "^22.7.4",
-    "typescript": "^5.6.3",
-    "vitest": "^2.1.3"
   }
 }

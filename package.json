@@ -2,29 +2,29 @@
   "name": "oath-protocol",
   "version": "0.1.0",
   "private": true,
-  "description": "Pre-commitment and enforcement protocol for AI agents.",
+  "description": "Spending limits an AI agent cannot get around.",
   "license": "MIT",
   "scripts": {
-    "test": "anchor test",
-    "test:quick": "npx ts-mocha -p ./tsconfig.json -t 1000000 tests/**/*.ts",
-    "lint": "prettier \"{tests,web/src}/**/*.{ts,tsx}\" --check",
-    "lint:fix": "prettier \"{tests,web/src}/**/*.{ts,tsx}\" -w"
-  },
-  "dependencies": {
-    "@coral-xyz/anchor": "^0.31.1",
-    "@solana/web3.js": "^1.95.3"
+    "prepare": "tsc -b",
+    "build": "tsc -b",
+    "typecheck": "tsc -b && tsc -p tests",
+    "test": "vitest run",
+    "program:build": "./scripts/build-program.sh",
+    "format": "prettier --write \"{packages/*/{src,tests},tests,web/src}/**/*.{ts,tsx}\"",
+    "format:check": "prettier --check \"{packages/*/{src,tests},tests,web/src}/**/*.{ts,tsx}\""
   },
   "devDependencies": {
-    "@types/bn.js": "^5.1.5",
-    "@types/chai": "^4.3.19",
-    "@types/mocha": "^10.0.8",
+    "@oath-protocol/sandbox": "^0.3.0",
+    "@oath-protocol/sdk": "^0.3.0",
     "@types/node": "^22.7.4",
-    "chai": "^4.5.0",
-    "mocha": "^10.7.3",
+    "@x402/core": "^2.35.0",
+    "@x402/svm": "^2.35.0",
     "prettier": "^3.3.3",
-    "ts-mocha": "^10.0.0",
-    "ts-node": "^10.9.2",
     "tweetnacl": "^1.0.3",
-    "typescript": "^5.5.4"
-  }
+    "typescript": "^5.6.3",
+    "vitest": "^3.2.4"
+  },
+  "workspaces": [
+    "packages/*"
+  ]
 }
