@@ -444,6 +444,47 @@ describe("a sub-oath belongs to its parent, not to the person who owns the money
   });
 });
 
+describe("a sub-oath made by the owner's own key", () => {
+  // The CLI no longer makes such an oath, but another tool could. The owner's key then
+  // matches the sub-oath's user, so only the sub-oath check stands in the way.
+  it("is still not something add, raise or end may touch", async () => {
+    const terms = oathTerms({
+      purpose: "own",
+      recipients: [shop],
+      spendCap: usdc(20),
+      perTxCap: usdc(5),
+      stakeLamports: 10_000_000n,
+      hours: 24,
+      actionTypes: ["Payment", "Delegate"],
+    });
+    const { ix, oath: root } = await sandbox.client.buildCreateOathIx({
+      user: user.publicKey,
+      agent: user.publicKey,
+      oathId: 1n,
+      terms,
+    });
+    await sandbox.client.send([ix], [user]);
+    const helper = sandbox.wallet(1);
+    const sub = await sandbox.client.buildDelegateOathIx({
+      delegator: user.publicKey,
+      subAgent: helper.publicKey,
+      parentOath: root,
+      oathId: 2n,
+      terms: { ...terms, spendCap: usdc(8), perTxCap: usdc(2) },
+    });
+    await sandbox.client.send([sub.ix], [user, helper]);
+    for (const args of [
+      ["add", sub.oath.toBase58(), "1"],
+      ["raise", sub.oath.toBase58(), "--budget", "40"],
+      ["end", sub.oath.toBase58()],
+    ]) {
+      const result = await oath(args);
+      expect(result.err, args[0]).toMatch(/is a sub-oath/);
+    }
+    expect((await onChain(sub.oath.toBase58())).status).toBe("Active");
+  });
+});
+
 describe("oath end", () => {
   it("ends the oath and takes all the money back in one transaction", async () => {
     const opened = await open();

@@ -131,7 +131,7 @@ describe("oath_status and the website list", () => {
     });
     expect(result.isError).toBe(true);
     expect(result.text).toBe(
-      "The oath refused this: evil.com is not one of the websites this oath lists.",
+      "The program itself refused this: evil.com is not one of the websites this oath lists.",
     );
   });
 });

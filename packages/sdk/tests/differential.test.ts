@@ -27,6 +27,9 @@ const SITES = ["a.example", "b.example", "c.example"];
 const CHILD_SITES = ["a.example", "b.example"];
 const STATES = [
   "live",
+  "live",
+  "live",
+  "live",
   "past its end date",
   "revoked",
   "parent revoked",
@@ -42,27 +45,43 @@ interface Scenario {
   approved: bigint;
   before: bigint;
   amount: bigint;
+  /** Make the amount exactly what the purse holds, what it approved or what one payment may be, plus `over`. */
+  edge: "balance" | "approved" | "each" | undefined;
+  over: bigint;
   toThief: boolean;
   domain: string | undefined;
 }
 
-function draw(next: () => number): Scenario {
+const EDGES = [
+  "balance",
+  "approved",
+  "each",
+  undefined,
+  undefined,
+  undefined,
+] as const;
+
+function draw(next: () => number, i: number): Scenario {
   const pick = <T>(items: readonly T[]) =>
     items[Math.floor(next() * items.length)]!;
   const cents = (max: number) => usdc(Math.floor(next() * max * 100) / 100);
   const spendCap = usdc(1 + Math.floor(next() * 20));
   const perTxCap = usdc(1 + Math.floor(next() * Number(spendCap / 1_000_000n)));
   const limited = next() < 0.4;
+  const balance = cents(10);
+  const approved = next() < 0.4 ? usdc(30) : cents(8);
   return {
     state: pick(STATES),
     child: next() < 0.4,
     limited,
     spendCap,
     perTxCap,
-    balance: cents(25),
-    approved: next() < 0.5 ? usdc(30) : cents(25),
-    before: cents(Number(spendCap / 1_000_000n)),
+    balance,
+    approved,
+    before: cents(Number(spendCap / 4_000_000n)),
     amount: next() < 0.05 ? 0n : cents(8),
+    edge: EDGES[i % EDGES.length],
+    over: BigInt(Math.floor(i / EDGES.length) % 2),
     toThief: next() < 0.15,
     domain: limited ? pick([undefined, ...SITES, "evil.example"]) : undefined,
   };
@@ -79,6 +98,20 @@ async function build(s: Scenario) {
     actionTypes: ["Payment", "Delegate"],
   });
   await w.fund(root, s.balance, s.approved);
+  // A sub-oath takes its budget from the one above it, so only a plain oath has spent anything.
+  const spent = [s.before, s.perTxCap, s.balance, s.approved].reduce((a, b) =>
+    b < a ? b : a,
+  );
+  if (!s.child && spent > 0n) {
+    await w.pay(
+      root,
+      spent,
+      websites && {
+        domain: SITES[0],
+        merkleProof: new DomainMerkleTree(websites).getProof(SITES[0]!),
+      },
+    );
+  }
   let oath: PublicKey = root;
   let signer = w.agent;
   let paying = websites;
@@ -123,15 +156,22 @@ describe("checkPayment against the real program", () => {
     const next = random(20261225);
     let allowed = 0;
     const refusals = new Set<string>();
-    for (let i = 0; i < 150; i++) {
-      const s = draw(next);
+    for (let i = 0; i < 240; i++) {
+      const s = draw(next, i);
       const { w, oath, signer, websites } = await build(s);
+      const spending = await loadSpending(w.client, oath, w.now);
+      // Amounts right at an edge are where a check is most likely to be off by one.
+      const edge = {
+        balance: spending.purse?.balance,
+        approved: spending.purse?.approved,
+        each: spending.oath.perTxCap,
+      };
+      const base = s.edge && edge[s.edge];
       const payment: Payment = {
         recipient: s.toThief ? w.thief : w.shop,
-        amount: s.amount,
+        amount: base === undefined ? s.amount : base + s.over,
         domain: s.domain,
       };
-      const spending = await loadSpending(w.client, oath, w.now);
       const verdict = checkPayment(spending, payment, websites);
       const label = `scenario ${i}: ${JSON.stringify(s, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`;
 
@@ -162,7 +202,7 @@ describe("checkPayment against the real program", () => {
       }
     }
     // The run has to have exercised both answers, and several reasons.
-    expect(allowed).toBeGreaterThan(10);
+    expect(allowed).toBeGreaterThan(15);
     expect(refusals.size).toBeGreaterThan(4);
   }, 120_000);
 });

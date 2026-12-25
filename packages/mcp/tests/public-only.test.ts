@@ -48,6 +48,7 @@ describe("publicOnly", () => {
     "http://[::1]/",
     "http://[::ffff:7f00:1]/",
     "http://[fe80::1]/",
+    "http://[64:ff9b::7f00:1]/",
     "http://2130706433/",
     "http://metadata.example/",
     "http://loopback6.example/",
@@ -68,7 +69,7 @@ describe("publicOnly", () => {
       lookup,
     );
     expect(await (await get("http://good.example/")).text()).toBe("hi");
-    expect((await get("http://8.8.8.8/").catch((e: Error) => e)).message).toBe(
+    await expect(get("http://8.8.8.8/")).rejects.toThrow(
       "reached http://8.8.8.8/",
     );
   });
