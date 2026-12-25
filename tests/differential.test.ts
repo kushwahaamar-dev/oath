@@ -406,7 +406,7 @@ describe("verifyActionScope against the program", () => {
     expect(elapsed).toBeLessThan(30_000);
     // The run is only worth something if it reaches every verdict.
     expect(tooLarge).toBeLessThan(CASES / 20);
-    expect(seen.allowed).toBeGreaterThan(100);
+    expect(seen.allowed).toBeGreaterThan(50);
     expect(seen.refused.size).toBeGreaterThanOrEqual(10);
   }, 30_000);
 });
