@@ -63,7 +63,13 @@ export function readKeypair(path: string, what: string): Keypair {
       `${path} is not a keypair file: expected a JSON list of 64 numbers, as solana-keygen writes.`,
     );
   }
-  return Keypair.fromSecretKey(Uint8Array.from(bytes as number[]));
+  try {
+    return Keypair.fromSecretKey(Uint8Array.from(bytes as number[]));
+  } catch {
+    throw new UsageError(
+      `${path} has 64 numbers, but they are not a valid keypair.`,
+    );
+  }
 }
 
 /** Write a keypair that only its owner can read. Never replaces a file. */

@@ -16,7 +16,7 @@ import {
   address,
   money,
   type Parsed,
-  positive,
+  days,
   str,
   strings,
   UsageError,
@@ -107,9 +107,9 @@ export async function raise(session: Session, parsed: Parsed): Promise<Result> {
   const owner = session.owner();
   const budget = values.budget && money(str(values.budget)!, "--budget");
   const each = values.each && money(str(values.each)!, "--each");
-  const days = values.days ? positive(str(values.days)!, "--days") : undefined;
+  const lasts = values.days ? days(str(values.days)!, "--days") : undefined;
   const more = strings(values.pay).map((a) => address(a, "--pay"));
-  if (!budget && !each && days === undefined && more.length === 0) {
+  if (!budget && !each && lasts === undefined && more.length === 0) {
     throw new UsageError(
       'Say what to raise: --budget, --each, --days or --pay. Run "oath raise --help".',
     );
@@ -132,12 +132,12 @@ export async function raise(session: Session, parsed: Parsed): Promise<Result> {
     );
   }
   const expiry =
-    days === undefined
+    lasts === undefined
       ? undefined
-      : session.deps.now() + Math.round(days * 86_400);
+      : session.deps.now() + Math.round(lasts * 86_400);
   if (expiry !== undefined && expiry <= oath.expiry) {
     throw new UsageError(
-      `--days ${days} would end the oath before ${when(oath.expiry)}, when it ends now. An end date can only be moved later.`,
+      `--days ${lasts} would end the oath before ${when(oath.expiry)}, when it ends now. An end date can only be moved later.`,
     );
   }
   const listed = more.filter((r) =>

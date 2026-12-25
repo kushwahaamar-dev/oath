@@ -26,6 +26,12 @@ export function parse(
   options: Spec = {},
   positionals: string[] = [],
 ): Parsed {
+  const negative = argv.find((a) => /^-\d/.test(a));
+  if (negative) {
+    throw new UsageError(
+      `"${negative}" is below zero. Amounts and days have to be more than zero.`,
+    );
+  }
   let parsed;
   try {
     parsed = parseArgs({
@@ -85,6 +91,19 @@ export function positive(value: string, what: string): number {
   if (!(n > 0)) {
     throw new UsageError(
       `${what} must be a number above zero, such as 7 or 0.5. Got "${value}".`,
+    );
+  }
+  return n;
+}
+
+/** The longest an oath may run. A typo such as 99999999999 days is turned away before anything is sent. */
+export const MAX_DAYS = 3650;
+
+export function days(value: string, what: string): number {
+  const n = positive(value, what);
+  if (n > MAX_DAYS) {
+    throw new UsageError(
+      `${what} can be at most ${MAX_DAYS} days (about ten years). Got "${value}".`,
     );
   }
   return n;

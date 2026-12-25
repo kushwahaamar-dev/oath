@@ -1,13 +1,13 @@
 import { Sandbox } from "@oath-protocol/sandbox";
 import { DEFAULT_PROGRAM_ID, oathTerms, usdc } from "@oath-protocol/sdk";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
-import { Keypair, PublicKey } from "@solana/web3.js";
+import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { GENESIS, type Deps } from "../src/context.js";
+import { GENESIS, type Deps, writeKeypair } from "../src/context.js";
 import { run } from "../src/run.js";
 
 const DAY = 86_400;
@@ -212,6 +212,105 @@ describe("oath new", () => {
     expect(result.code).toBe(1);
     expect(result.err).toMatch(/holds 1 SOL/);
   });
+
+  it("turns away a huge --days before it sends anything", async () => {
+    const before = await sandbox.connection.getBalance(user.publicKey);
+    const result = await oath([...NEW, "--days", "99999999999"]);
+    expect(result.code).toBe(1);
+    expect(result.err).toBe(
+      '--days can be at most 3650 days (about ten years). Got "99999999999".',
+    );
+    expect(await sandbox.connection.getBalance(user.publicKey)).toBe(before);
+    expect(await oath(["list"])).toMatchObject({
+      out: `${user.publicKey.toBase58()} has no oaths on this chain.`,
+    });
+  });
+
+  it.each([
+    [["new", ...NEW.slice(1), "--days", "-3"], '"-3" is below zero'],
+    [["add", "SomeOath", "-5"], '"-5" is below zero'],
+  ])("explains a negative number: %j", async (args, message) => {
+    const result = await oath(args);
+    expect(result.code).toBe(1);
+    expect(result.err).toContain(message);
+  });
+
+  it("still lists and shows an oath whose end date a calendar cannot show", async () => {
+    const opened = await open();
+    const view = await onChain(opened.oath);
+    // Another client could have made an oath with an absurd end date.
+    const ix = await sandbox.client.buildExtendOathIx({
+      user: user.publicKey,
+      oath: view.oathPda,
+      newExpiry: 8_640_001_798_108_782,
+    });
+    await sandbox.client.send([ix], [user]);
+    const listed = await oath(["list"]);
+    expect(listed.code, listed.err).toBe(0);
+    expect(listed.out).toContain("a date too far away to show");
+    const shown = await oath(["show", opened.oath]);
+    expect(shown.code, shown.err).toBe(0);
+  });
+
+  it("will not use the owner's own wallet key as the agent's key", async () => {
+    const before = await sandbox.connection.getBalance(user.publicKey);
+    const result = await oath([...NEW, "--agent-key", userFile]);
+    expect(result.code).toBe(1);
+    expect(result.err).toMatch(/is your own wallet key/);
+    expect(await sandbox.connection.getBalance(user.publicKey)).toBe(before);
+  });
+
+  it("leaves test dollars in the wallet so that oath add can be tried", async () => {
+    const opened = await open();
+    expect(await dollars(opened.mint, user.publicKey)).toBe(usdc(180));
+    const added = await oath(["add", opened.oath, "5"]);
+    expect(added.code, added.err).toBe(0);
+  });
+
+  it("names the oath when it fails part way, so that oath end can be run", async () => {
+    const real = sandbox.connection.sendTransaction.bind(sandbox.connection);
+    let sent = 0;
+    sandbox.connection.sendTransaction = (async (tx: never, signers: never) => {
+      // Two sends make the test dollars and one opens the oath. The fourth fails.
+      if (++sent === 4) throw new Error("the node went away");
+      return real(tx, signers);
+    }) as typeof sandbox.connection.sendTransaction;
+    const result = await oath(NEW);
+    expect(result.code).toBe(1);
+    const [oathAddress] = (
+      await sandbox.client.fetchOathsByUser(user.publicKey)
+    ).map((o) => o.oathPda.toBase58());
+    expect(result.err).toContain("the node went away");
+    expect(result.err).toContain(`The oath ${oathAddress} was opened`);
+    expect(result.err).toContain(`oath end ${oathAddress}`);
+    sandbox.connection.sendTransaction = real;
+    const ended = await oath(["end", oathAddress!]);
+    expect(ended.code, ended.err).toBe(0);
+  });
+
+  it("says which file is not a keypair when the numbers are wrong", async () => {
+    const bad = join(home, "bad.json");
+    writeFileSync(bad, JSON.stringify(Array(64).fill(1)));
+    const result = await oath([...NEW, "--agent-key", bad]);
+    expect(result.err).toContain(bad);
+    expect(result.err).toMatch(/not a valid keypair/);
+  });
+
+  it("never overwrites a key file", () => {
+    const path = join(home, "keep-me.json");
+    writeFileSync(path, "precious");
+    expect(() => writeKeypair(path, Keypair.generate())).toThrow(/EEXIST/);
+    expect(readFileSync(path, "utf8")).toBe("precious");
+  });
+
+  it("says which address cannot be reached", async () => {
+    const result = await oath(["list", "--url", "http://127.0.0.1:1"], {
+      connect: (url) => new Connection(url),
+    });
+    expect(result.err).toMatch(
+      /Cannot reach the chain at http:\/\/127\.0\.0\.1:1/,
+    );
+  });
 });
 
 describe("oath show and list", () => {
@@ -249,27 +348,21 @@ describe("oath show and list", () => {
 describe("oath add and raise", () => {
   it("adds money to the purse and approves it", async () => {
     const opened = await open();
-    await sandbox.giveDollars(
-      user,
-      new PublicKey(opened.mint),
-      user.publicKey,
-      usdc(10),
-    );
     const added = await json<{ balance: string; approved: string }>([
       "add",
       opened.oath,
       "7.50",
     ]);
     expect(added).toMatchObject({ balance: "27500000", approved: "27500000" });
-    expect(await dollars(opened.mint, user.publicKey)).toBe(usdc(2.5));
+    expect(await dollars(opened.mint, user.publicKey)).toBe(usdc(172.5));
   });
 
   it("refuses to add more than the wallet holds", async () => {
     const opened = await open();
-    const result = await oath(["add", opened.oath, "5"]);
+    const result = await oath(["add", opened.oath, "500"]);
     expect(result).toMatchObject({
       code: 1,
-      err: "Your wallet holds $0.00 of this money, less than the $5.00 to add.",
+      err: "Your wallet holds $180.00 of this money, less than the $500.00 to add.",
     });
   });
 
@@ -297,6 +390,7 @@ describe("oath add and raise", () => {
 
   it.each([
     [["--budget", "10"], /not more than the current \$20\.00/],
+    [["--budget", "20"], /not more than the current \$20\.00/],
     [["--each", "5"], /not more than the current \$5\.00/],
     [["--days", "3"], /would end the oath before/],
     [[], /Say what to raise/],
@@ -313,6 +407,40 @@ describe("oath add and raise", () => {
     const result = await oath(["raise", opened.oath, "--budget", "40"]);
     expect(result.code).toBe(1);
     expect(result.err).toMatch(/belongs to/);
+  });
+});
+
+describe("a sub-oath belongs to its parent, not to the person who owns the money", () => {
+  it("cannot be added to, raised or ended with the CLI", async () => {
+    const opened = await open("--allow-helpers");
+    const agent = agentOf(opened);
+    sandbox.svm.airdrop(agent.publicKey, 1_000_000_000n);
+    const helper = sandbox.wallet(1);
+    const { ix, oath: child } = await sandbox.client.buildDelegateOathIx({
+      delegator: agent.publicKey,
+      subAgent: helper.publicKey,
+      parentOath: new PublicKey(opened.oath),
+      oathId: 1n,
+      terms: oathTerms({
+        purpose: "sub",
+        recipients: [shop],
+        spendCap: usdc(8),
+        perTxCap: usdc(2),
+        stakeLamports: 10_000_000n,
+        hours: 1,
+      }),
+    });
+    await sandbox.client.send([ix], [agent, helper]);
+    for (const args of [
+      ["add", child.toBase58(), "1"],
+      ["raise", child.toBase58(), "--budget", "40"],
+      ["end", child.toBase58()],
+    ]) {
+      const result = await oath(args);
+      expect(result.code).toBe(1);
+      expect(result.err).toMatch(/is a sub-oath|belongs to/);
+    }
+    expect((await onChain(child.toBase58())).status).toBe("Active");
   });
 });
 
@@ -336,7 +464,8 @@ describe("oath end", () => {
       transaction: string;
     }>(["end", opened.oath]);
     expect(ended).toMatchObject({ ended: true, returned: "18000000" });
-    expect(await dollars(opened.mint, user.publicKey)).toBe(usdc(18));
+    // $180 of test dollars were left over when the oath was opened.
+    expect(await dollars(opened.mint, user.publicKey)).toBe(usdc(198));
     expect(
       await sandbox.client.fetchPurse(
         user.publicKey,
@@ -373,7 +502,7 @@ describe("oath end", () => {
     expect(result.code).toBe(1);
     expect(result.err).toContain("Ending the oath did not go through");
     expect(result.err).toContain("Took back $20.00");
-    expect(await dollars(opened.mint, user.publicKey)).toBe(usdc(20));
+    expect(await dollars(opened.mint, user.publicKey)).toBe(usdc(200));
     expect(
       await sandbox.client.fetchPurse(
         user.publicKey,
@@ -431,6 +560,31 @@ describe("oath pay and check, as the agent", () => {
     expect(await dollars(opened.mint, shop)).toBe(usdc(2.25));
   });
 
+  it("exits with 1 when a payment would not be allowed, so scripts can branch on it", async () => {
+    const opened = await open();
+    const no = await oath(["check", opened.oath, shop.toBase58(), "6"]);
+    expect(no.code).toBe(1);
+    expect(no.out).toMatch(/^Not allowed/);
+    const yes = await oath(["check", opened.oath, shop.toBase58(), "1"]);
+    expect(yes.code).toBe(0);
+  });
+
+  it("says OATH_WEBSITES is needed when the oath limits websites", async () => {
+    const opened = await open("--website", "shop.com", "--website", "b.org");
+    const args = ["check", opened.oath, shop.toBase58(), "1", "--website"];
+    const without = await oath([...args, "shop.com"]);
+    expect(without.out).toContain("set OATH_WEBSITES");
+    const withList = await oath([...args, "shop.com"], {
+      env: { OATH_WEBSITES: "shop.com,b.org" },
+    });
+    expect(withList.out).toMatch(/^Allowed/);
+    const wrong = await oath([...args, "evil.com"], {
+      env: { OATH_WEBSITES: "shop.com,b.org" },
+    });
+    expect(wrong.out).toMatch(/evil\.com is not one of the websites/);
+    expect(wrong.out).not.toContain("set OATH_WEBSITES");
+  });
+
   it("needs the agent's key", async () => {
     const opened = await open();
     const result = await oath(["pay", opened.oath, shop.toBase58(), "1"]);
@@ -449,15 +603,15 @@ describe("oath keep", () => {
       sandbox.connection.getBalance(new PublicKey(opened.agent));
 
     sandbox.advance(7 * DAY + 3600);
-    expect((await oath(["keep", "--once"])).out).toMatch(/^Nothing to do/);
+    expect((await oath(["keep"])).out).toMatch(/^Nothing to do/);
 
     sandbox.advance(DAY);
     const before = await lamports();
-    const kept = await oath(["keep", "--once"]);
+    const kept = await oath(["keep"]);
     expect(kept.out).toMatch(new RegExp(`^return stake: ${opened.oath} done`));
     expect((await onChain(opened.oath)).status).toBe("Expired");
     expect(await lamports()).toBe(before + 10_000_000);
-    expect((await oath(["keep", "--once"])).out).toMatch(/^Nothing to do/);
+    expect((await oath(["keep"])).out).toMatch(/^Nothing to do/);
   });
 
   it("stops and settles a sub-oath once the oath above it has ended", async () => {
@@ -482,22 +636,22 @@ describe("oath keep", () => {
     });
     await sandbox.client.send([ix], [agent, helper]);
     expect((await onChain(opened.oath)).spent).toBe(usdc(8));
-    expect((await oath(["keep", "--once"])).out).toMatch(/^Nothing to do/);
+    expect((await oath(["keep"])).out).toMatch(/^Nothing to do/);
 
     await oath(["end", opened.oath]);
     expect((await oath(["show", child.toBase58()])).out).toContain(
       "Status:    Stopped (an oath above it has ended)",
     );
-    const first = await oath(["keep", "--once"]);
+    const first = await oath(["keep"]);
     expect(first.out).toMatch(
       new RegExp(`^stop sub-oath: ${child.toBase58()} done`),
     );
     expect((await onChain(child.toBase58())).status).toBe("Revoked");
-    const second = await oath(["keep", "--once"]);
+    const second = await oath(["keep"]);
     expect(second.out).toMatch(
       new RegExp(`^settle sub-oath: ${child.toBase58()} done`),
     );
-    expect((await oath(["keep", "--once"])).out).toMatch(/^Nothing to do/);
+    expect((await oath(["keep"])).out).toMatch(/^Nothing to do/);
   });
 
   it("keeps watching until it is told to stop", async () => {
@@ -516,8 +670,27 @@ describe("oath keep", () => {
     expect(lines[0]).toContain(`return stake: ${opened.oath} done`);
   });
 
-  it("refuses both --once and --watch", async () => {
-    const result = await oath(["keep", "--once", "--watch"]);
-    expect(result.err).toMatch(/either --once or --watch/);
+  it("has no --once, because one round is what it does without --watch", async () => {
+    const result = await oath(["keep", "--once"]);
+    expect(result.err).toMatch(/Unknown option --once/);
+  });
+
+  it("goes on after a round fails, for instance when the connection drops", async () => {
+    await open();
+    const stop = new AbortController();
+    const real = sandbox.connection.getProgramAccounts.bind(sandbox.connection);
+    let calls = 0;
+    sandbox.connection.getProgramAccounts = (async (...args: never[]) => {
+      // Each round asks twice. The first round's first ask fails.
+      if (++calls === 1) throw new Error("fetch failed");
+      if (calls > 2) stop.abort();
+      return (real as (...a: never[]) => unknown)(...args);
+    }) as typeof sandbox.connection.getProgramAccounts;
+    const result = await oath(["keep", "--watch", "--every", "0.01"], {
+      signal: stop.signal,
+    });
+    expect(result).toMatchObject({ code: 0, out: "Stopped watching." });
+    expect(result.err).toContain("This round failed, trying again");
+    expect(calls).toBeGreaterThan(2);
   });
 });

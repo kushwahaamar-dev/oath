@@ -1,4 +1,5 @@
 import {
+  formatTime,
   type OathAccountView,
   statusAt,
   type Spending,
@@ -9,6 +10,8 @@ import {
 export interface Result {
   data: object;
   text: string;
+  /** The command ran, but its answer is "no": the exit code is 1. */
+  failed?: boolean;
 }
 
 export const toJson = (value: object) =>
@@ -18,8 +21,7 @@ export const toJson = (value: object) =>
     2,
   );
 
-export const when = (unix: number) =>
-  new Date(unix * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+export const when = formatTime;
 
 /** "Active", or why it is not: ended, or stopped because of an oath above. */
 export function describeStatus(

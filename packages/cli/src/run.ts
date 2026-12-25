@@ -1,13 +1,12 @@
-import { errorCodeIn, OATH_IDL } from "@oath-protocol/sdk";
-
 import { add, end, RAISE_OPTIONS, raise } from "./commands/money.js";
 import { check, pay, PAY_OPTIONS } from "./commands/agent.js";
 import { keep, KEEP_OPTIONS } from "./commands/keep.js";
 import { NEW_OPTIONS, newOath } from "./commands/new.js";
 import { list, show } from "./commands/show.js";
 import { type Deps, openSession, type Session } from "./context.js";
-import { parse, type Parsed, UsageError } from "./options.js";
+import { parse, type Parsed } from "./options.js";
 import { type Result, toJson } from "./render.js";
+import { sentence } from "./sentence.js";
 
 const MONEY = "<dollars>";
 
@@ -73,13 +72,14 @@ const COMMANDS: Record<string, Command> = {
   },
   check: {
     usage: `oath check <oath> <recipient> ${MONEY} [--website <site>]`,
-    summary: "Say whether a payment would be allowed and, if not, why.",
+    summary:
+      "Say whether a payment would be allowed and, if not, why. Exits with 1 when it would not be allowed.",
     options: { website: { type: "string" } },
     positionals: ["oath", "recipient", "dollars"],
     run: check,
   },
   keep: {
-    usage: "oath keep [--once | --watch] [--every <seconds>]",
+    usage: "oath keep [--watch] [--every <seconds>]",
     summary:
       "Do the chores anyone may do: return the stake of expired oaths, stop and settle finished sub-oaths.",
     options: KEEP_OPTIONS,
@@ -106,24 +106,6 @@ const overview = () =>
     'Run "oath <command> --help" for a command\'s options.',
   ].join("\n");
 
-/** A failed transaction, said in a sentence. */
-function sentence(err: unknown): string {
-  if (err instanceof UsageError) return err.message;
-  const logs = (err as { logs?: string[] }).logs ?? [];
-  const message = err instanceof Error ? err.message : String(err);
-  const code = errorCodeIn([message, ...logs].join("\n"));
-  if (code) {
-    const found = OATH_IDL.errors.find(
-      (e) => e.name.toLowerCase() === code.toLowerCase(),
-    );
-    return `The program refused this: ${found?.msg ?? code}`;
-  }
-  if (/insufficient (funds|lamports)|0x1\b/i.test(message + logs.join(" "))) {
-    return "The wallet does not hold enough for this. Check its SOL and token balances.";
-  }
-  return message.split("\n")[0]!;
-}
-
 /** Run the command line. Returns the exit code. */
 export async function run(argv: string[], deps: Deps): Promise<number> {
   const [name, ...rest] = argv;
@@ -137,17 +119,19 @@ export async function run(argv: string[], deps: Deps): Promise<number> {
     return 1;
   }
   const json = rest.includes("--json");
+  let session: Session | undefined;
   try {
     const parsed = parse(name, rest, command.options, command.positionals);
     if (parsed.values.help) {
       deps.out(`${command.usage}\n\n${command.summary}\n${GLOBAL}`);
       return 0;
     }
-    const result = await command.run(openSession(parsed.values, deps), parsed);
+    session = openSession(parsed.values, deps);
+    const result = await command.run(session, parsed);
     deps.out(json ? toJson(result.data) : result.text);
-    return 0;
+    return result.failed ? 1 : 0;
   } catch (err) {
-    const message = sentence(err);
+    const message = sentence(err, session?.url);
     deps.err(message);
     if (json) deps.out(toJson({ error: message }));
     return 1;

@@ -45,17 +45,25 @@ function request(session: Session, parsed: Parsed) {
   return { oath: address(oath, "The oath"), payment, websites };
 }
 
+/** The oath keeps only a fingerprint of its website list, so the CLI has to be told the list. */
+function websiteHint(code: string, websites?: string[]): string {
+  return code === "InvalidDomainProof" && !websites?.length
+    ? " If the oath lists websites, set OATH_WEBSITES to the full list (comma-separated), because only a fingerprint of it is stored on the chain."
+    : "";
+}
+
 export async function check(session: Session, parsed: Parsed): Promise<Result> {
   const { oath, payment, websites } = request(session, parsed);
   const spending = await loadSpending(session.client, oath, session.deps.now());
   const verdict = checkPayment(spending, payment, websites);
   return {
+    failed: !verdict.allowed,
     data: verdict.allowed
       ? { allowed: true, remaining: verdict.remaining }
       : { allowed: false, code: verdict.code, reason: verdict.message },
     text: verdict.allowed
       ? `Allowed. ${formatUsdc(verdict.remaining)} of the budget would be left.`
-      : `Not allowed: ${verdict.message}`,
+      : `Not allowed: ${verdict.message}${websiteHint(verdict.code, websites)}`,
   };
 }
 
@@ -82,7 +90,7 @@ export async function pay(session: Session, parsed: Parsed): Promise<Result> {
   } catch (err) {
     if (err instanceof PaymentRefused) {
       throw new UsageError(
-        `${err.by === "check" ? "The oath refused this" : "The program refused this"}: ${err.message}`,
+        `${err.by === "check" ? "The oath refused this" : "The program refused this"}: ${err.message}${websiteHint(err.code, websites)}`,
       );
     }
     throw err;

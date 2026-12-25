@@ -31,12 +31,14 @@ import {
   address,
   money,
   type Parsed,
+  days,
   positive,
   str,
   strings,
   UsageError,
 } from "../options.js";
 import { type Result, when } from "../render.js";
+import { sentence } from "../sentence.js";
 
 export const NEW_OPTIONS = {
   pay: { type: "string", multiple: true },
@@ -54,6 +56,8 @@ export const NEW_OPTIONS = {
 /** The agent pays network fees from its own balance, so it gets a little for them. */
 const FEE_RESERVE_LAMPORTS = 5_000_000n;
 const RECIPIENTS_PER_TX = 5;
+/** Test dollars minted per dollar of budget, so there is some left over for `oath add`. */
+const TEST_DOLLAR_MULTIPLE = 10n;
 
 const need = (parsed: Parsed, name: string) => {
   const value = str(parsed.values[name]);
@@ -98,7 +102,12 @@ async function chooseMint(
           owner.publicKey,
           mint,
         ),
-        createMintToInstruction(mint, wallet, owner.publicKey, budget),
+        createMintToInstruction(
+          mint,
+          wallet,
+          owner.publicKey,
+          budget * TEST_DOLLAR_MULTIPLE,
+        ),
       ],
       [owner],
     );
@@ -128,7 +137,7 @@ export async function newOath(
   }
   const budget = money(need(parsed, "budget"), "--budget");
   const each = money(need(parsed, "each"), "--each");
-  const days = positive(need(parsed, "days"), "--days");
+  const lasts = days(need(parsed, "days"), "--days");
   if (each > budget) {
     throw new UsageError(
       `--each (${formatUsdc(each)}) cannot be more than --budget (${formatUsdc(budget)}).`,
@@ -153,6 +162,12 @@ export async function newOath(
     ? readKeypair(agentPath, "agent key file")
     : Keypair.generate();
 
+  if (agent.publicKey.equals(owner.publicKey)) {
+    throw new UsageError(
+      "--agent-key is your own wallet key. The agent needs a key of its own, or it could spend everything in your wallet. Leave --agent-key out and one is made for you.",
+    );
+  }
+
   const needed = stake + FEE_RESERVE_LAMPORTS + 10_000_000n;
   const balance = BigInt(await session.connection.getBalance(owner.publicKey));
   if (balance < needed) {
@@ -167,7 +182,7 @@ export async function newOath(
     spendCap: budget,
     perTxCap: each,
     stakeLamports: stake,
-    expiry: session.deps.now() + Math.round(days * 86_400),
+    expiry: session.deps.now() + Math.round(lasts * 86_400),
     actionTypes: helpers ? ["Payment", "Delegate"] : ["Payment"],
     websites,
   };
@@ -206,33 +221,39 @@ export async function newOath(
     ),
   ];
 
-  // The recipients need token accounts before they can be paid.
-  const accounts = recipients.map((r) =>
-    createAssociatedTokenAccountIdempotentInstruction(
-      owner.publicKey,
-      getAssociatedTokenAddressSync(mint, r, true),
-      r,
-      mint,
-    ),
-  );
-  for (let i = 0; i < accounts.length; i += RECIPIENTS_PER_TX) {
+  try {
+    // The recipients need token accounts before they can be paid.
+    const accounts = recipients.map((r) =>
+      createAssociatedTokenAccountIdempotentInstruction(
+        owner.publicKey,
+        getAssociatedTokenAddressSync(mint, r, true),
+        r,
+        mint,
+      ),
+    );
+    for (let i = 0; i < accounts.length; i += RECIPIENTS_PER_TX) {
+      signatures.push(
+        await session.client.send(accounts.slice(i, i + RECIPIENTS_PER_TX), [
+          owner,
+        ]),
+      );
+    }
     signatures.push(
-      await session.client.send(accounts.slice(i, i + RECIPIENTS_PER_TX), [
-        owner,
-      ]),
+      await session.client.send(
+        await session.client.buildFundPurseIxs({
+          user: owner.publicKey,
+          oath,
+          mint,
+          amount: budget,
+        }),
+        [owner],
+      ),
+    );
+  } catch (err) {
+    throw new UsageError(
+      `${sentence(err, session.url)}\nThe oath ${oath.toBase58()} was opened but is not fully set up. Run "oath end ${oath.toBase58()}" to take the stake and money back.`,
     );
   }
-  signatures.push(
-    await session.client.send(
-      await session.client.buildFundPurseIxs({
-        user: owner.publicKey,
-        oath,
-        mint,
-        amount: budget,
-      }),
-      [owner],
-    ),
-  );
 
   const purse = derivePurse(owner.publicKey, oath);
   const env: Record<string, string> = {

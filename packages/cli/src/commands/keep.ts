@@ -8,11 +8,11 @@ import {
 import type { Keypair, TransactionInstruction } from "@solana/web3.js";
 
 import type { Session } from "../context.js";
-import { type Parsed, positive, str, UsageError } from "../options.js";
+import { type Parsed, positive, str } from "../options.js";
 import type { Result } from "../render.js";
+import { sentence } from "../sentence.js";
 
 export const KEEP_OPTIONS = {
-  once: { type: "boolean" },
   watch: { type: "boolean" },
   every: { type: "string" },
 } as const;
@@ -113,9 +113,6 @@ const line = (o: Outcome) =>
 
 export async function keep(session: Session, parsed: Parsed): Promise<Result> {
   const { values } = parsed;
-  if (values.once && values.watch) {
-    throw new UsageError("Use either --once or --watch, not both.");
-  }
   const keeper = session.owner();
   if (!values.watch) {
     const outcomes = await tick(session, keeper);
@@ -131,9 +128,17 @@ export async function keep(session: Session, parsed: Parsed): Promise<Result> {
   const { deps } = session;
   deps.err(`Watching every ${seconds} seconds. Press Ctrl-C to stop.`);
   while (!deps.signal?.aborted) {
-    for (const o of await tick(session, keeper)) {
-      deps.out(values.json ? JSON.stringify(o) : line(o));
+    try {
+      for (const o of await tick(session, keeper)) {
+        deps.out(values.json ? JSON.stringify(o) : line(o));
+      }
+    } catch (err) {
+      // A dropped connection should cost one round, not the whole watch.
+      deps.err(
+        `This round failed, trying again: ${sentence(err, session.url)}`,
+      );
     }
+    if (deps.signal?.aborted) break;
     await new Promise((resolve) => {
       const timer = setTimeout(resolve, seconds * 1000);
       deps.signal?.addEventListener("abort", () => {

@@ -97,8 +97,13 @@ export type Verdict =
   | { allowed: true; remaining: bigint }
   | { allowed: false; code: RefusalCode; message: string };
 
-const when = (unix: number) =>
-  new Date(unix * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+/** "2027-01-05 14:30 UTC". An end date the chain holds but a calendar cannot show is said so. */
+export function formatTime(unix: number): string {
+  const date = new Date(unix * 1000);
+  return Number.isNaN(date.getTime())
+    ? "a date too far away to show"
+    : date.toISOString().slice(0, 16).replace("T", " ") + " UTC";
+}
 
 /** A sentence for a refusal, in dollars instead of millionths. */
 export function refusalMessage(
@@ -115,7 +120,7 @@ export function refusalMessage(
     case "RecipientNotAllowed":
       return `${payment.recipient.toBase58()} is not one of the recipients this oath lists.`;
     case "OathExpired":
-      return `The oath ended on ${when(oath.expiry)}.`;
+      return `The oath ended on ${formatTime(oath.expiry)}.`;
     case "OathNotActive":
       return `The oath is ${statusAt(oath).toLowerCase()}, not active.`;
     case "ParentOathInactive":
@@ -231,6 +236,17 @@ export async function payFromPurse(params: {
     );
   }
 
+  let merkleProof: Uint8Array[] | undefined;
+  try {
+    merkleProof = websiteProof(payment, websites);
+  } catch {
+    const code = "InvalidDomainProof";
+    throw new PaymentRefused(
+      code,
+      refusalMessage(code, oath, payment),
+      "check",
+    );
+  }
   const ix = await client.buildPayIx({
     agent: agent.publicKey,
     oath: oath.oathPda,
@@ -239,7 +255,7 @@ export async function payFromPurse(params: {
     recipient: payment.recipient,
     amount: payment.amount,
     domain: payment.domain,
-    merkleProof: websiteProof(payment, websites),
+    merkleProof,
     chain,
   });
   try {
