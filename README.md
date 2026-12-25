@@ -16,9 +16,8 @@ Oath ships as a complete 6-part Solana ecosystem stack:
 |---|---|---|
 | **Anchor Program** | `programs/oath/` | 15 instructions, 5 PDAs (`Oath`, `ProtocolConfig`, `AgentProfile`, `DelegationLink`, `ActionReceipt`), 30 localnet tests |
 | **TypeScript SDK** | `packages/sdk/` (`@oath-protocol/sdk`) | `OathClient`, `DomainMerkleTree`, `withOathGuard`, Vercel AI / Function-Calling / HTTP Fetch adapters, x402 verifier, `OATH_TEMPLATES` |
-| **Developer CLI** | `packages/cli/` (`@oath-protocol/cli`) | `oath inspect`, `list`, `verify`, `merkle`, `pda`, `templates` against devnet/mainnet/localnet |
-| **MCP Server** | `packages/mcp/` (`@oath-protocol/mcp`) | JSON-RPC 2.0 stdio MCP server exposing 6 Solana Oath tools to Claude Desktop, Cursor, and any MCP client |
-| **Keeper Daemon** | `packages/keeper/` (`@oath-protocol/keeper`) | Permissionless Solana bot settling expired oaths (`expire_oath`) and executing `cascade_revoke_delegated` |
+| **CLI** | `packages/cli/` | `oath`: open an oath, add money, raise a limit, end it, `keep` chores. See its README |
+| **MCP server** | `packages/mcp/` | `oath-mcp`: tools `oath_status`, `oath_check`, `oath_pay`, `oath_fetch`, with a `--practice` mode |
 | **Web Platform** | `web/` | Halo Monolith 3D UI, Phantom signing, full oath lifecycle controls, x402 on-chain gate, `/docs` + live Devnet Scope Playground |
 
 ---
@@ -60,18 +59,15 @@ anchor test --skip-build
 # 2. TypeScript SDK (@oath-protocol/sdk)
 cd packages/sdk && npm install && npm test && npm run typecheck && npm run build
 
-# 3. Developer CLI (@oath-protocol/cli)
-cd ../cli && npm install && npm test && npm run build
-node dist/bin.js list --limit 5
+# 3. CLI and MCP server: build, then try the practice mode
+npm run build
+node packages/mcp/dist/bin.js --practice
+node packages/cli/dist/bin.js --help
 
-# 4. MCP Server (@oath-protocol/mcp)
-cd ../mcp && npm install && npm test && npm run build
+# 4. Release files (oath-mcp.tgz, oath-cli.tgz, oath-sdk.tgz in release/)
+./scripts/pack.sh
 
-# 5. Permissionless Keeper (@oath-protocol/keeper)
-cd ../keeper && npm install && npm test && npm run build
-node dist/bin.js --dry-run
-
-# 6. Next.js Web App
+# 5. Next.js Web App
 cd ../../web && cp ../.env.example .env.local
 npm install && npm test && npm run typecheck && npm run lint && npm run build
 npm run dev
