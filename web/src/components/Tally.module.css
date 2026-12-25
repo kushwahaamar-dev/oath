@@ -1,29 +1,48 @@
 .count {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 1.2rem 2rem;
-  font-size: 1.15rem;
+  align-items: first baseline;
+  gap: 0.4rem 1.6rem;
   max-width: 62ch;
   margin-bottom: 1.5rem;
 }
 .number {
   font-variation-settings: "wdth" 125;
   font-weight: 850;
-  font-size: clamp(4rem, 12vw, 7.5rem);
-  line-height: 0.9;
+  font-size: 4rem;
+  line-height: 0.8;
   letter-spacing: -0.03em;
   font-variant-numeric: lining-nums tabular-nums;
-  background: var(--iris);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  padding-bottom: 0.06em;
+  color: var(--ink);
+}
+.sentence {
+  font-size: 1.15rem;
+  line-height: 1.35;
 }
 
+/* The same red and double rule as the stamp on a refused move, smaller. */
 .refused {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border: 2px double var(--stamp);
   color: var(--stamp);
-  font-variation-settings: "wdth" 112;
+  font-variation-settings: "wdth" 118;
+  font-weight: 850;
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  rotate: -2deg;
+  margin-right: 0.3rem;
+}
+.tick {
+  display: inline-block;
+  width: 0.5em;
+  height: 0.9em;
+  margin-right: 0.5rem;
+  border: solid var(--ink-a);
+  border-width: 0 2.5px 2.5px 0;
+  rotate: 40deg;
+  translate: 0 -0.15em;
 }
 .more summary {
   cursor: pointer;

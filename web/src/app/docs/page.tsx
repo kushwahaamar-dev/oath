@@ -8,7 +8,7 @@ import { NotStops } from "@/components/NotStops";
 import { OATH_ANSWERS } from "@/lib/answers";
 import type { OathErrorCode } from "@oath-protocol/sdk";
 import { challenge } from "@/lib/challenge";
-import { MCP_COMMAND, RPC_URL } from "@/lib/config";
+import { MCP_COMMAND, RPC_URL, SDK_INSTALL } from "@/lib/config";
 import { snippet } from "@/lib/snippets";
 
 import styles from "./page.module.css";
@@ -95,12 +95,20 @@ export default function Docs() {
         <section id="sdk" aria-labelledby="h-sdk">
           <h2 id="h-sdk">From code</h2>
           <p>
-            The TypeScript SDK is the package <code>@oath-protocol/sdk</code>
-            in <code>packages/sdk</code> of the repository. It builds every
-            instruction of the program and works out every address for you. The
-            snippets below are files in this site&apos;s repository, and its
-            tests run them against the real program.
+            The TypeScript SDK is the package <code>@oath-protocol/sdk</code>,
+            in <code>packages/sdk</code> of the repository. It is not on the npm
+            registry. Install it from the release file, or build it from a clone
+            of the repository. It builds every instruction of the program and
+            works out every address for you. The snippets below are files in
+            this site&apos;s repository, and its tests run them against the real
+            program. They use top-level <code>await</code>, so save them as{" "}
+            <code>.mts</code> files.
           </p>
+          <CodeBlock
+            code={SDK_INSTALL}
+            label="Command that installs the SDK"
+            language="shell"
+          />
           <h3>The owner opens an oath and funds the purse</h3>
           <CodeBlock
             code={snippet("open-oath.ts")}

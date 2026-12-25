@@ -13,7 +13,12 @@ import { type Note as NoteData, readNote, readPayments } from "@/lib/chain";
 import { explorerAddress, explorerTx, RPC_URL } from "@/lib/config";
 import { ago, dollars, longDate, shortAddress } from "@/lib/format";
 import { describe } from "@/lib/attempt-text";
-import { spendable, termRows, termSentences } from "@/lib/terms-text";
+import {
+  spendable,
+  spendableWhy,
+  termRows,
+  termSentences,
+} from "@/lib/terms-text";
 
 import styles from "./page.module.css";
 
@@ -71,8 +76,7 @@ function Read({ address, note }: { address: string; note: NoteData }) {
   const { oath, purse, status } = note;
   const isChild = note.parent !== null;
   const names = challenge ? { [challenge.shop]: "the shop" } : {};
-  const left = oath.spendCap - oath.spent;
-  const budget = isChild ? left : purse ? spendable(oath, purse) : 0n;
+  const budget = spendable(oath, purse, status);
   const live = oath.status === "Active";
 
   return (
@@ -88,18 +92,20 @@ function Read({ address, note }: { address: string; note: NoteData }) {
       <Note
         address={address}
         status={status}
-        rows={termRows(oath, isChild ? null : purse, names)}
+        rows={termRows(oath, names)}
         amount={dollars(budget)}
         caption={
-          isChild
-            ? "left in this sub-oath's budget."
-            : purse
-              ? "left for the agent to spend. The purse belongs to the user who made this oath."
-              : live
-                ? "No purse is open for this oath yet."
-                : "The purse is closed, so nothing is left to spend."
+          purse
+            ? "the agent can spend now"
+            : live
+              ? "No purse is open for this oath yet."
+              : "The purse is closed, so nothing is left to spend."
         }
       />
+
+      {spendableWhy(oath, purse) && live ? (
+        <p className={styles.why}>{spendableWhy(oath, purse)}</p>
+      ) : null}
 
       <section className={styles.block} aria-labelledby="terms">
         <h2 id="terms">The terms</h2>
@@ -175,14 +181,12 @@ function Read({ address, note }: { address: string; note: NoteData }) {
           </p>
         ) : (
           <ul className={styles.subs}>
-            {note.children.map(({ link, oath: child }) => (
-              <li key={link.childOath.toBase58()}>
-                <Link href={`/oath/${link.childOath.toBase58()}`}>
-                  {shortAddress(link.childOath.toBase58())}
+            {note.children.map((child) => (
+              <li key={child.oathPda.toBase58()}>
+                <Link href={`/oath/${child.oathPda.toBase58()}`}>
+                  {shortAddress(child.oathPda.toBase58())}
                 </Link>
-                {child
-                  ? `: ${dollars(child.spendCap - child.spent)} left of ${dollars(child.spendCap)}, until ${longDate(child.expiry)}, ${child.status === "Active" ? "active" : child.status.toLowerCase()}.`
-                  : ": no longer on the chain."}
+                {`: ${dollars(child.spendCap - child.spent)} left of ${dollars(child.spendCap)}, until ${longDate(child.expiry)}, ${child.status === "Active" ? "active" : child.status.toLowerCase()}.`}
               </li>
             ))}
           </ul>

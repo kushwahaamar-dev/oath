@@ -5,7 +5,13 @@
  *
  * Running it again reuses what is there and refills the purse to $10,000.
  */
-import { deriveOathPda, OathClient, oathTerms, usdc } from "@oath-protocol/sdk";
+import {
+  deriveOathPda,
+  newOathId,
+  OathClient,
+  oathTerms,
+  usdc,
+} from "@oath-protocol/sdk";
 import {
   createAssociatedTokenAccountIdempotentInstruction,
   createMint,
@@ -126,11 +132,15 @@ async function main() {
   }
 
   // A finished oath cannot pay again, so a re-run after one ends makes the next.
-  let oathId = BigInt(previous.oathId ?? "1");
+  // The program wants a new oath's id to be the current time in milliseconds.
+  let oathId = previous.oathId ? BigInt(previous.oathId) : newOathId();
   let [oath] = deriveOathPda(owner.publicKey, agent.publicKey, oathId);
   let existing = await client.fetchOath(oath);
-  if (existing && existing.status !== "Active") {
-    oathId += 1n;
+  if (
+    existing &&
+    (existing.status !== "Active" || existing.expiry <= Date.now() / 1000)
+  ) {
+    oathId = newOathId();
     [oath] = deriveOathPda(owner.publicKey, agent.publicKey, oathId);
     existing = await client.fetchOath(oath);
   }
@@ -152,7 +162,8 @@ async function main() {
         spendCap: usdc(1_000_000),
         perTxCap: usdc("0.50"),
         stakeLamports: 10_000_000n,
-        expiry: Math.floor(Date.UTC(2035, 0, 1) / 1000),
+        // The program allows at most 366 days.
+        expiry: Math.floor(Date.now() / 1000) + 365 * 24 * 60 * 60,
       }),
     });
     await client.send([ix], [owner, agent]);

@@ -2,7 +2,7 @@
   position: absolute;
   z-index: 1;
   pointer-events: none;
-  background: var(--iris);
+  background: var(--iris-band);
   -webkit-mask-image: var(--tile);
   mask-image: var(--tile);
   -webkit-mask-repeat: repeat;
@@ -22,7 +22,7 @@
 }
 .bottom {
   bottom: 0;
-  background: linear-gradient(100deg, var(--ink-b), var(--ink-a));
+  background: linear-gradient(100deg, var(--ink-d), var(--ink-b) 45%, var(--ink-a));
 }
 
 .left,
@@ -35,9 +35,9 @@
 }
 .left {
   left: 0;
-  background: linear-gradient(180deg, var(--ink-a), var(--ink-b));
+  background: linear-gradient(180deg, var(--ink-a), var(--ink-b) 60%, var(--ink-d));
 }
 .right {
   right: 0;
-  background: linear-gradient(180deg, var(--ink-b), var(--ink-a));
+  background: linear-gradient(180deg, var(--ink-d), var(--ink-b) 40%, var(--ink-a));
 }

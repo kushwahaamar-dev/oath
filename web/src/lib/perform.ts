@@ -11,7 +11,7 @@ import type { Attempt } from "./attempts";
 import type { Challenge } from "./challenge-type";
 import type { MoveId } from "./move-list";
 import { buildMove } from "./moves";
-import { MoveFailed, readBack, runMove } from "./run-move";
+import { type Failure, MoveFailed, readBack, runMove } from "./run-move";
 import type { SpaceWeather } from "./weather";
 
 export interface Props {
@@ -75,6 +75,15 @@ export async function perform(id: MoveId, props: Props): Promise<Outcome> {
   return { kind: "attempt", attempt };
 }
 
+/** The SDK refuses before sending when the oath cannot pay. That is an answer, not an outage. */
+function notSent(error: unknown): Failure {
+  const refused =
+    error instanceof Error && !(error instanceof TypeError) && error.message;
+  return refused && !/fetch|network|timed? ?out/i.test(refused)
+    ? { kind: "not-sent", message: refused }
+    : { kind: "unreachable" };
+}
+
 async function buy(
   props: Props,
   connection: Connection,
@@ -89,8 +98,9 @@ async function buy(
   });
   const response = await pay("/api/shop/space-weather", {
     headers: { accept: "application/json" },
-  }).catch(() => null);
-  if (!response) throw new MoveFailed({ kind: "unreachable" });
+  }).catch((error: unknown) => {
+    throw new MoveFailed(notSent(error));
+  });
   const settlement = readSettlement(response);
   if (!response.ok || !settlement?.success) {
     const body = (await response.json().catch(() => ({}))) as {

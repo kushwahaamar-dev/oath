@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { Archivo, Martian_Mono } from "next/font/google";
 import Link from "next/link";
 
-import { Fibres } from "@/components/Fibres";
 import { ThemeToggle, themeScript } from "@/components/ThemeToggle";
 import { challenge } from "@/lib/challenge";
 
@@ -66,7 +65,6 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>
-        <Fibres />
         <a className="skip" href="#main">
           Skip to the content
         </a>

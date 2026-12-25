@@ -14,7 +14,6 @@ export async function openOath(
   const { ix, oath } = await client.buildCreateOathIx({
     user: owner.publicKey,
     agent: agent.publicKey,
-    oathId: 1n,
     terms: oathTerms({
       purpose: "Buy market data",
       recipients: [shop],

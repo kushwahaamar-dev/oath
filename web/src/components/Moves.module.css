@@ -3,8 +3,7 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: clamp(1.5rem, 4vw, 4rem);
+  grid-template-columns: minmax(0, 1fr);
   border-bottom: 1px solid var(--rule);
 }
 
@@ -13,24 +12,29 @@
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 1rem;
-  padding-block: 1.4rem;
+  padding-block: 1.3rem;
   border-top: 1px solid var(--rule);
-}
-
-@media (max-width: 52rem) {
-  .list {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .ask {
   display: grid;
-  gap: 0.6rem;
-  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.7rem 2rem;
+  align-items: start;
+}
+
+@media (min-width: 44rem) {
+  .ask {
+    grid-template-columns: 19rem minmax(0, 1fr);
+    align-items: center;
+  }
+  .answer {
+    padding-left: calc(19rem + 2rem);
+  }
 }
 
 .button {
-  justify-self: start;
+  justify-self: stretch;
   max-width: 100%;
   padding: 0.7rem 1.1rem 0.75rem;
   border: 1.5px solid var(--ink);
@@ -47,16 +51,17 @@
     box-shadow 0.12s,
     background 0.12s;
 }
-.button:hover:not(:disabled) {
+.button:hover:not(:disabled, [aria-disabled="true"]) {
   background: color-mix(in srgb, var(--ink-a) 14%, transparent);
   transform: translate(-1px, -1px);
   box-shadow: 5px 5px 0 var(--ink-b);
 }
-.button:active:not(:disabled) {
+.button:active:not(:disabled, [aria-disabled="true"]) {
   transform: translate(3px, 3px);
   box-shadow: 1px 1px 0 var(--ink-b);
 }
-.button:disabled {
+.button:disabled,
+.button[aria-disabled="true"] {
   cursor: progress;
   opacity: 0.6;
 }
@@ -66,7 +71,7 @@
   color: var(--paper);
   box-shadow: 4px 4px 0 var(--ink-a);
 }
-[data-allowed="true"] .button:hover:not(:disabled) {
+[data-allowed="true"] .button:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--ink);
   box-shadow: 5px 5px 0 var(--ink-a);
 }
@@ -74,7 +79,7 @@
 .tries {
   color: var(--ink-soft);
   font-size: 0.98rem;
-  max-width: 34ch;
+  max-width: 56ch;
 }
 
 .answer:empty {
@@ -115,8 +120,9 @@
 .refusal {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 1.4rem;
+  gap: 1.8rem;
   align-items: center;
+  padding: 0.6rem 0.6rem 0.6rem 0.4rem;
 }
 @media (max-width: 30rem) {
   .refusal {

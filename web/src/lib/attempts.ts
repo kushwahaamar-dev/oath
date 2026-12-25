@@ -60,8 +60,13 @@ export function causeOf(logs: readonly string[]): {
     return { error: name ?? "Failed", program: "Oath" };
   }
   if (program === TOKEN_PROGRAM_ID.toBase58()) {
+    const missing = /invalid account data|uninitialized account/i.test(
+      reason ?? "",
+    );
     return {
-      error: (code !== null && TOKEN_ERRORS[code]) || "Failed",
+      error:
+        (code !== null && TOKEN_ERRORS[code]) ||
+        (missing ? "InvalidAccountData" : "Failed"),
       program: "the token program",
     };
   }

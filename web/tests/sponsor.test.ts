@@ -325,6 +325,29 @@ describe("the sponsor endpoint", () => {
     expect((await t.ask(tx, "d", tight)).status).toBe(429);
   });
 
+  it("lets one client's refused requests use up nothing that belongs to others", async () => {
+    const t = await setup({ perClient: 20 });
+    const good = transaction(t.sponsor.publicKey, [noteIx()], [note]);
+    const bad = transaction(Keypair.generate().publicKey, [noteIx()], [note]);
+    const tight = {
+      ...t.deps,
+      everyone: new RateLimit(3, 60_000),
+      perDay: new RateLimit(3, 60_000),
+    };
+    const answers = [];
+    for (let i = 0; i < 100; i++)
+      answers.push(await t.ask("junk", "evil", tight));
+    for (let i = 0; i < 100; i++) answers.push(await t.ask(bad, "evil", tight));
+    expect(answers.filter((r) => r.status === 429).length).toBeGreaterThan(150);
+    expect((await t.ask(good, "someone-else", tight)).status).toBe(200);
+  });
+
+  it("does not read a body larger than any move needs", async () => {
+    const t = await setup();
+    const big = "A".repeat(200_000);
+    expect((await t.ask(big)).status).toBe(400);
+  });
+
   it("says so when the fee payer is nearly empty, and when the chain does not answer", async () => {
     const t = await setup({ balance: 1000 });
     const tx = transaction(t.sponsor.publicKey, [noteIx()], [note]);

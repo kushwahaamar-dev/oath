@@ -17,8 +17,9 @@ export function NotStops({
       </li>
       <li>
         The judge, one key named in the program&apos;s settings, can award part
-        of an agent&apos;s deposit to you. You have to trust that key. It can
-        never take the deposit for itself or touch your purse.
+        of an agent&apos;s deposit to the owner. If the agent&apos;s account
+        cannot take the rest back, the owner gets all of it. You have to trust
+        that key. It can never take the deposit for itself or touch the purse.
       </li>
       <li>
         A shop has to accept this kind of payment. It is a standard x402 payment
@@ -28,7 +29,7 @@ export function NotStops({
       {agentHoldsSol ? (
         <li>
           Whatever else the agent&apos;s key holds is not covered. Here it holds
-          a few cents of devnet SOL, and anyone with the key can take it.
+          a little devnet SOL to pay rent, and anyone with the key can take it.
         </li>
       ) : null}
       <li>The program has not been audited.</li>

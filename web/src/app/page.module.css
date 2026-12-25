@@ -1,40 +1,57 @@
-/* A strip of the note's border above the headline, so the first screen
-   already looks printed. */
-.band {
-  --ribbon: 1.7rem;
-  position: relative;
-  height: var(--ribbon);
-  margin-top: 0.4rem;
-}
-
 .hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1.6rem;
-  padding-top: clamp(1rem, 4vw, 3rem);
+  gap: 1.3rem;
+  padding-top: clamp(0.8rem, 3vw, 2rem);
 }
 
 .hero h1 {
-  font-size: clamp(2.3rem, 6.4vw, 5.2rem);
-  max-width: 17ch;
+  font-size: clamp(2rem, 4.6vw, 3.7rem);
+  max-width: 24ch;
   font-weight: 850;
-  line-height: 0.98;
+  line-height: 1;
 }
 
 .lede {
-  font-size: 1.2rem;
-  max-width: 60ch;
+  font-size: 1.15rem;
+  max-width: 64ch;
+}
+
+.cta {
+  display: inline-block;
+  padding: 0.65rem 1.2rem 0.7rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-variation-settings: "wdth" 112;
+  font-weight: 750;
+  font-size: 1.15rem;
+  text-decoration: none;
+  box-shadow: 4px 4px 0 var(--ink-a);
+}
+.cta:hover {
+  box-shadow: 5px 5px 0 var(--ink-a);
+}
+
+.noteBlock {
+  display: grid;
+  gap: 0.8rem;
 }
 
 .section {
-  margin-top: clamp(3.5rem, 8vw, 6.5rem);
+  margin-top: clamp(3.5rem, 8vw, 6rem);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1.4rem;
 }
 
 .section h2 {
-  font-size: clamp(1.8rem, 3.6vw, 2.7rem);
+  padding-top: 0.9rem;
+  border-top: 3px double var(--ink);
+  font-family: var(--font-archivo), sans-serif;
+  font-variation-settings: "wdth" 112;
+  font-weight: 700;
+  font-size: clamp(1.4rem, 2.6vw, 1.9rem);
+  letter-spacing: 0;
 }
 
 .intro,
@@ -55,6 +72,7 @@
 .read {
   font-size: 0.92rem;
   color: var(--ink-soft);
+  max-width: 78ch;
 }
 
 .yourWay {

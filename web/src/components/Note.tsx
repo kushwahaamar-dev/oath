@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { holesMask } from "@/lib/rosette";
+import { penMark } from "@/lib/lathework";
 
 import { Lathework } from "./Lathework";
 import { Ribbon } from "./Ribbon";
@@ -13,10 +14,9 @@ const PUNCHED: Record<string, string> = {
   Fulfilled: "done",
   Slashed: "slashed",
   Expired: "expired",
-  Void: "void",
 };
 
-const MICROPRINT = "PAYS ONLY WHAT THE OWNER ALLOWED ";
+const MICROPRINT = "PAYS ONLY WHAT THE OWNER ALLOWED";
 
 export interface NoteProps {
   address: string;
@@ -41,7 +41,9 @@ export function Note({
   children,
 }: NoteProps) {
   const punched = PUNCHED[status];
+  const isVoid = status === "Void";
   const serial = address.slice(0, 8).toUpperCase();
+  const second = address.slice(-6).toUpperCase();
   return (
     <article
       className={styles.note}
@@ -51,25 +53,44 @@ export function Note({
       }
     >
       {punched ? <div className={styles.holes} aria-hidden="true" /> : null}
+      {isVoid ? (
+        <div className={styles.void} aria-hidden="true">
+          {Array.from({ length: 5 }, (_, row) => (
+            <span key={row}>{"VOID ".repeat(8)}</span>
+          ))}
+        </div>
+      ) : null}
       <Ribbon address={address} side="top" />
       <Ribbon address={address} side="bottom" />
       <Ribbon address={address} side="left" />
       <Ribbon address={address} side="right" />
       <Lathework address={address} />
       {(["tl", "tr", "bl", "br"] as const).map((corner) => (
-        <Rosette
+        <span
           key={corner}
-          address={address}
-          detail="icon"
-          title={false}
+          aria-hidden="true"
           className={`${styles.corner} ${styles[corner]}`}
-        />
+        >
+          {amount}
+        </span>
       ))}
-      <p className={`${styles.number} ${styles.numberTop}`} aria-hidden="true">
-        No. {serial}
-      </p>
+      <div className={styles.head} aria-hidden="true">
+        <span className={styles.issuer}>OATH</span>
+        <span className={styles.title}>{MICROPRINT}</span>
+        <span className={styles.number}>No. {serial}</span>
+      </div>
       <div className={styles.face}>
-        <Rosette address={address} className={styles.rosette} />
+        {isVoid ? null : (
+          <div className={styles.rosettes}>
+            <Rosette address={address} className={styles.rosette} />
+            <Rosette
+              address={`${address}:counter`}
+              detail="icon"
+              title={false}
+              className={styles.counter}
+            />
+          </div>
+        )}
         <div className={styles.text}>
           <div className={styles.panel}>
             <p
@@ -79,7 +100,9 @@ export function Note({
               {amount}
             </p>
             <p className={styles.micro} aria-hidden="true">
-              {MICROPRINT.repeat(40)}
+              {Array.from({ length: 12 }, (_, i) => (
+                <span key={i}>{MICROPRINT}</span>
+              ))}
             </p>
           </div>
           <p className={styles.caption}>{caption}</p>
@@ -96,16 +119,21 @@ export function Note({
           {children}
         </div>
       </div>
-      <p className={styles.serial}>
-        <span className="visually-hidden">Oath address </span>
-        {address}
-      </p>
-      <p
-        className={`${styles.number} ${styles.numberBottom}`}
-        aria-hidden="true"
-      >
-        No. {serial}
-      </p>
+      <div className={styles.foot}>
+        <p className={styles.serial}>
+          <span className="visually-hidden">Oath address </span>
+          {address}
+        </p>
+        <div className={styles.signature} aria-hidden="true">
+          <svg viewBox="0 0 132 40">
+            <path d={penMark(address)} />
+          </svg>
+          <span>Owner</span>
+        </div>
+        <p className={styles.second} aria-hidden="true">
+          Series {second}
+        </p>
+      </div>
     </article>
   );
 }

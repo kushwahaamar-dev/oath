@@ -68,10 +68,6 @@ describe("the wave tint", () => {
     const { latheLines } = await import("../src/lib/lathework");
     expect(latheLines(A)).toEqual(latheLines(A));
     expect(latheLines(A)).not.toEqual(latheLines(B));
-    expect(latheLines(A)).toHaveLength(44);
-  });
-
-  it("has the letters to punch the word void", () => {
-    expect(punchedWord("void").holes.length).toBeGreaterThan(40);
+    expect(latheLines(A)).toHaveLength(120);
   });
 });

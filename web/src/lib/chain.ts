@@ -1,5 +1,4 @@
 import {
-  type DelegationLinkView,
   type OathAccountView,
   OathClient,
   type PurseView,
@@ -20,6 +19,7 @@ export const client = new OathClient({ connection });
 
 /** Keep the last answer for a few seconds so a busy page is one chain read, not many. */
 const cache = new Map<string, { at: number; value: Promise<unknown> }>();
+const MAX_ENTRIES = 300;
 export function remember<T>(
   key: string,
   ms: number,
@@ -28,7 +28,10 @@ export function remember<T>(
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < ms) return hit.value as Promise<T>;
   const value = load();
+  cache.delete(key);
   cache.set(key, { at: Date.now(), value });
+  // Maps iterate oldest first, so a flood of made-up addresses pushes out only itself.
+  while (cache.size > MAX_ENTRIES) cache.delete(cache.keys().next().value!);
   value.catch(() => cache.delete(key));
   return value;
 }
@@ -43,7 +46,7 @@ export interface Note {
   /** The oath directly above this one, if this is a sub-oath. */
   parent: PublicKey | null;
   /** The sub-oaths directly under this one. */
-  children: { link: DelegationLinkView; oath: OathAccountView | null }[];
+  children: OathAccountView[];
   /** Unix seconds on the chain's clock when this was read. */
   readAt: number;
 }
@@ -59,28 +62,18 @@ export function readNote(address: string): Promise<Note | null> {
     const pda = new PublicKey(address);
     const oath = await client.fetchOath(pda);
     if (!oath) return null;
-    const [links, chain] = await Promise.all([
-      client.fetchAllDelegationLinks(),
-      client.fetchChain(pda),
+    const [chain, children] = await Promise.all([
+      client.fetchChain(oath),
+      client.fetchSubOaths(oath),
     ]);
-    const root = chain.at(-1)?.parentOath ?? pda;
-    const rootOath = root.equals(pda) ? oath : await client.fetchOath(root);
-    const purse = rootOath
-      ? await client.fetchPurse(rootOath.user, root)
-      : null;
-    const kids = links.filter((l) => l.parentOath.equals(pda));
-    const children = await Promise.all(
-      kids.map(async (link) => ({
-        link,
-        oath: await client.fetchOath(link.childOath),
-      })),
-    );
+    const root = chain.at(-1) ?? oath;
+    const purse = await client.fetchPurse(root.user, root.oathPda);
     const readAt = Math.floor(Date.now() / 1000);
     return {
       oath,
       status: effectiveStatus(oath, readAt),
       purse,
-      parent: chain[0]?.parentOath ?? null,
+      parent: oath.parent,
       children,
       readAt,
     };
@@ -128,22 +121,30 @@ const chunks = <T>(items: T[], size: number) =>
     items.slice(i * size, (i + 1) * size),
   );
 
+/** Names for the addresses the challenge page knows, such as the shop. */
+function challengeNames(): Record<string, string> {
+  if (!challenge) return {};
+  const mint = new PublicKey(challenge.mint);
+  const ata = (owner: string) =>
+    getAssociatedTokenAddressSync(mint, new PublicKey(owner), true).toBase58();
+  return {
+    [ata(challenge.shop)]: "the shop",
+    [challenge.shop]: "the shop",
+    [ata(challenge.thief)]: "a wallet nobody listed",
+    [challenge.thief]: "a wallet nobody listed",
+  };
+}
+
 export function readTally() {
   return remember("tally", 5000, async () => {
     if (!challenge) return null;
-    const mint = new PublicKey(challenge.mint);
-    const ata = (owner: string) =>
-      getAssociatedTokenAddressSync(
-        mint,
-        new PublicKey(owner),
-        true,
-      ).toBase58();
-    return attemptsFor(new PublicKey(challenge.agent), 25, {
-      [ata(challenge.shop)]: "the shop",
-      [challenge.shop]: "the shop",
-      [ata(challenge.thief)]: "a wallet nobody listed",
-      [challenge.thief]: "a wallet nobody listed",
-    });
+    const { attempts, readAt } = await attemptsFor(
+      new PublicKey(challenge.agent),
+      40,
+      challengeNames(),
+    );
+    // Setting the agent up is not an attempt on its money, so it is not counted.
+    return { attempts: attempts.filter((a) => a.kind !== "other"), readAt };
   });
 }
 
@@ -152,7 +153,7 @@ export function readPayments(oath: string) {
     const { attempts, counted, readAt } = await attemptsFor(
       new PublicKey(oath),
       25,
-      {},
+      challengeNames(),
     );
     return {
       payments: attempts.filter(

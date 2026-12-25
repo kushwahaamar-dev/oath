@@ -18,18 +18,18 @@ function subscribe(onChange: () => void) {
   };
 }
 
-/** True when the page is showing its dark (UV) print: the saved choice, else the system's. */
-function isUv() {
+/** True when the page is showing its dark print: the saved choice, else the system's. */
+function isDark() {
   const chosen = document.documentElement.dataset.theme;
   return chosen ? chosen === "dark" : window.matchMedia(DARK).matches;
 }
 
-/** The UV switch. With no choice made, the page follows the system setting. */
+/** The dark mode switch. With no choice made, the page follows the system setting. */
 export function ThemeToggle() {
-  const uv = useSyncExternalStore(subscribe, isUv, () => false);
+  const dark = useSyncExternalStore(subscribe, isDark, () => false);
 
   function flip() {
-    const theme = uv ? "light" : "dark";
+    const theme = dark ? "light" : "dark";
     document.documentElement.dataset.theme = theme;
     try {
       localStorage.setItem(KEY, theme);
@@ -43,14 +43,14 @@ export function ThemeToggle() {
     <button
       type="button"
       role="switch"
-      aria-checked={uv}
+      aria-checked={dark}
       onClick={flip}
       className={styles.toggle}
     >
       <span className={styles.track} aria-hidden="true">
         <span className={styles.knob} />
       </span>
-      UV light
+      Dark mode
     </button>
   );
 }

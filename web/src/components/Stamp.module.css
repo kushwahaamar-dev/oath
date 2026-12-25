@@ -8,7 +8,7 @@
   color: var(--stamp);
   transform: rotate(-5deg);
   filter: url(#stamp-ink);
-  animation: slam 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  animation: slam 0.32s ease-out both;
 }
 
 .word {
@@ -26,13 +26,21 @@
   letter-spacing: 0.02em;
 }
 
+/* The stamp lands: it arrives large and crooked, then settles with a small
+   overshoot. This is the one place on the site where movement says something. */
 @keyframes slam {
-  from {
+  0% {
     opacity: 0;
-    transform: rotate(-9deg) scale(1.5);
+    transform: rotate(-11deg) scale(1.6);
   }
-  to {
+  55% {
     opacity: 1;
+    transform: rotate(-3.5deg) scale(0.95);
+  }
+  80% {
+    transform: rotate(-5.5deg) scale(1.03);
+  }
+  100% {
     transform: rotate(-5deg) scale(1);
   }
 }

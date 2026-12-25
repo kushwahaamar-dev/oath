@@ -1,4 +1,5 @@
 .thread {
+  display: none;
   position: fixed;
   inset: 0 auto 0 0;
   z-index: 2;
@@ -76,4 +77,10 @@
 }
 .footer p {
   max-width: 62ch;
+}
+
+@media (min-width: 64rem) {
+  .thread {
+    display: block;
+  }
 }

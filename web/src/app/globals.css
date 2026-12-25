@@ -16,13 +16,20 @@
   --ink-a: light-dark(#0a6572, #3df2cf);
   --ink-b: light-dark(#5a3d9e, #b99bff);
   --ink-c: light-dark(#2a7f5a, #e4ff63);
+  --ink-d: light-dark(#8a5410, #ffb454);
   --stamp: light-dark(#b0102b, #ff6d80);
   --focus: light-dark(#5a3d9e, #e4ff63);
   --selection: light-dark(rgb(90 61 158 / 0.28), rgb(228 255 99 / 0.3));
   --iris: linear-gradient(100deg, var(--ink-a), var(--ink-b));
+  --iris-band: linear-gradient(
+    100deg,
+    var(--ink-a),
+    var(--ink-b) 55%,
+    var(--ink-d)
+  );
 
   --measure: 62ch;
-  --thread: 1.35rem;
+  --thread: 0rem;
   --gutter: clamp(1rem, 4vw, 3rem);
   --wide: 76rem;
   /* The column is centred once the window is wider than the page. */
@@ -156,48 +163,22 @@ body {
   position: relative;
 }
 
-.fibres {
-  position: absolute;
+/* Paper grain: a small tile of noise over the whole page, too faint to read
+   as a pattern. */
+body::before {
+  content: "";
+  position: fixed;
   inset: 0;
   z-index: -1;
-  width: 100%;
-  height: 100%;
   pointer-events: none;
-  fill: none;
-  stroke-linecap: round;
-  opacity: light-dark(0.3, 0.4);
-  --right: min(var(--left) + var(--wide), 100% - var(--gutter));
-  -webkit-mask-image: linear-gradient(
-    to right,
-    #000 var(--left),
-    transparent var(--left),
-    transparent var(--right),
-    #000 var(--right)
-  );
-  mask-image: linear-gradient(
-    to right,
-    #000 var(--left),
-    transparent var(--left),
-    transparent var(--right),
-    #000 var(--right)
-  );
+  opacity: light-dark(0.06, 0.09);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.1 0 0 0 0 0.2 0 0 0 0 0.2 0 0 0 1.4 -0.2'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
 }
-.fibres path {
-  stroke-width: 1.2px;
-}
-@media (max-width: 37.5rem) {
-  .fibres {
-    display: none;
+
+@media (min-width: 64rem) {
+  :root {
+    --thread: 1.35rem;
   }
-}
-.fibre-a {
-  stroke: var(--ink-a);
-}
-.fibre-b {
-  stroke: var(--ink-b);
-}
-.fibre-c {
-  stroke: var(--ink-c);
 }
 
 .plain-list {

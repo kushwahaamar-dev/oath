@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { describe } from "@/lib/attempt-text";
 import type { Attempt } from "@/lib/attempts";
@@ -25,12 +25,17 @@ function failureOf(error: unknown): Failure {
 
 export function Moves(props: Props) {
   const [states, setStates] = useState<Partial<Record<MoveId, State>>>({});
+  const [ready, setReady] = useState(false);
   const loaded = useRef<Promise<typeof import("@/lib/perform")> | null>(null);
 
   // The SDK and web3.js are large. Fetch them when a visitor shows interest.
   const load = () => (loaded.current ??= import("@/lib/perform"));
 
+  // Without JavaScript the buttons would do nothing, so they start switched off.
+  useEffect(() => setReady(true), []);
+
   async function run(id: MoveId) {
+    if (states[id]?.phase === "busy") return;
     setStates((s) => ({ ...s, [id]: { phase: "busy" } }));
     try {
       const { perform } = await load();
@@ -60,7 +65,8 @@ export function Moves(props: Props) {
               <button
                 type="button"
                 className={styles.button}
-                disabled={busy}
+                disabled={!ready}
+                aria-disabled={busy}
                 aria-describedby={`${move.id}-tries`}
                 onClick={() => run(move.id)}
               >
@@ -209,6 +215,12 @@ function Trouble({ failure }: { failure: Failure }) {
       return (
         <p className={styles.said}>
           The fee payer would not sign this: {failure.message}
+        </p>
+      );
+    case "not-sent":
+      return (
+        <p className={styles.said}>
+          Nothing was sent. The oath&apos;s own check said no: {failure.message}
         </p>
       );
     case "not-confirmed":

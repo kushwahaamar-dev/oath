@@ -5,10 +5,9 @@ export const dynamic = "force-dynamic";
 
 /** $0.50 through x402. The report is live from NOAA. */
 export async function GET(request: Request) {
-  const wait = Math.max(
-    limits.shopPerClient.take(clientId(request)),
-    limits.shopEveryone.take("all"),
-  );
+  // The shared budget is spent only by clients inside their own limit.
+  let wait = limits.shopPerClient.take(clientId(request));
+  if (wait === 0) wait = limits.shopEveryone.take("all");
   if (wait > 0) {
     const seconds = Math.ceil(wait / 1000);
     return Response.json(

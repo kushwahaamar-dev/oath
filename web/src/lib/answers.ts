@@ -136,14 +136,6 @@ export const OATH_ANSWERS: Record<OathErrorCode, Answer> = {
     said: "The fee for settling expired oaths is above the maximum.",
     fix: "Set a fee of at most 10,000,000 lamports.",
   },
-  ParentOathStillActive: {
-    said: "The oath above this one is still running.",
-    fix: "A sub-oath can be marked ended only after the oath above it has ended or expired.",
-  },
-  InvalidDelegationLink: {
-    said: "The accounts given do not match this sub-oath and its parent.",
-    fix: "Read the link for the sub-oath from the chain and pass its parent.",
-  },
   InvalidReceiptSequence: {
     said: "The receipt number is not the next one.",
     fix: "Read the oath's action count and use the next number.",
@@ -156,10 +148,6 @@ export const OATH_ANSWERS: Record<OathErrorCode, Answer> = {
     said: "A sub-oath cannot be extended. Its limits come from its parent.",
     fix: "Extend the root oath, or create a new sub-oath.",
   },
-  OathStillReferenced: {
-    said: "The oath cannot be closed yet.",
-    fix: "Close it after its end date, and settle any sub-oath first.",
-  },
   NotUpgradeAuthority: {
     said: "Only the program's upgrade authority can set the first judge.",
     fix: "Sign with the key that can upgrade the program.",
@@ -169,7 +157,7 @@ export const OATH_ANSWERS: Record<OathErrorCode, Answer> = {
     fix: "Pass each link and parent oath, from this oath up to the root.",
   },
   WrongPurseOwner: {
-    said: "The purse is not owned by the user who made the root oath.",
+    said: "The purse is not owned by the owner who made the root oath.",
     fix: "Pay from the purse at the address derived from the owner and the root oath.",
   },
   PurseNotApproved: {
@@ -183,6 +171,26 @@ export const OATH_ANSWERS: Record<OathErrorCode, Answer> = {
   InvalidSlashAmount: {
     said: "The amount must be above zero and no more than the stake.",
     fix: "Rule on an amount between 1 lamport and the whole stake.",
+  },
+  ClaimWindowClosed: {
+    said: "The judge's time to rule on this oath is over.",
+    fix: "The deposit can now go back to the agent. Settle the oath.",
+  },
+  ExpiryTooFar: {
+    said: "An oath can last at most 366 days from now.",
+    fix: "Pick an end date within a year.",
+  },
+  IdNotCurrent: {
+    said: "A new oath's id has to be the current time in milliseconds.",
+    fix: "Let the SDK pick the id.",
+  },
+  TooSoonToClose: {
+    said: "It is too early to close this oath. That is allowed about an hour after it was made.",
+    fix: "Try again later.",
+  },
+  AgentIsUser: {
+    said: "The agent needs a key of its own, not the owner's.",
+    fix: "Make a new key for the agent.",
   },
   DelegationStillActive: {
     said: "The sub-oath is still running, so its unspent budget cannot go back yet.",
@@ -206,6 +214,11 @@ export const OTHER_ANSWERS: Record<string, Answer & { program: string }> = {
     program: "Oath",
     said: "An account the instruction needs does not exist.",
     fix: "Create it first. A recipient needs a token account for the coin.",
+  },
+  InvalidAccountData: {
+    program: "the token program",
+    said: "The token account is not there, which happens when the owner has closed the purse.",
+    fix: "Nothing can be done with a purse that has been closed.",
   },
   OwnerMismatch: {
     program: "the token program",

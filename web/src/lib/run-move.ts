@@ -14,6 +14,7 @@ export type Failure =
   | { kind: "rate-limited"; seconds: number }
   | { kind: "sponsor-refused"; message: string }
   | { kind: "unreachable" }
+  | { kind: "not-sent"; message: string }
   | { kind: "not-confirmed"; signature: string };
 
 export class MoveFailed extends Error {

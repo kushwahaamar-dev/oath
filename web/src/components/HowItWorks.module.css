@@ -2,148 +2,90 @@
   margin: 0;
 }
 
+.diagram {
+  display: none;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.lineOwner,
+.lineAgent {
+  stroke-width: 3;
+  stroke-linecap: butt;
+}
+.lineOwner {
+  stroke: var(--ink-b);
+}
+.lineAgent {
+  stroke: var(--ink-a);
+}
+.headOwner {
+  fill: var(--ink-b);
+}
+.headAgent {
+  fill: var(--ink-a);
+}
+.node {
+  fill: var(--paper-lift);
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+.label {
+  fill: var(--ink-soft);
+  font-size: 15px;
+  font-family: var(--font-archivo), sans-serif;
+}
+
 .parties {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.8rem;
+  counter-reset: party;
 }
 
 .party {
+  counter-increment: party;
   display: grid;
-  grid-template-rows: auto auto 1fr;
-  gap: 0.9rem;
-  padding-right: 1.4rem;
+  gap: 0.6rem;
+  align-content: start;
 }
 .party h3 {
   font-size: 1.35rem;
-  max-width: 16ch;
+}
+.party h3::before {
+  content: counter(party);
+  display: inline-grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  margin-right: 0.6rem;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  font-size: 0.9rem;
+  vertical-align: 0.1em;
 }
 .party p {
-  font-size: 1rem;
   color: var(--ink-soft);
-  max-width: 34ch;
+  max-width: 38ch;
 }
 
-/* The line the parties sit on. Each rail draws its own piece of it. */
-.rail {
-  position: relative;
-  height: 3.2rem;
-  margin-right: -1.4rem;
-}
-.rail::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  border-top: 3px double var(--ink-b);
-}
-.dot {
-  position: absolute;
-  left: 0;
-  top: 50%;
-  width: 1.1rem;
-  height: 1.1rem;
-  translate: 0 -50%;
-  border-radius: 50%;
-  background: var(--iris);
-  border: 2px solid var(--ink);
-}
-[data-side="program"] .dot {
-  width: 1.5rem;
-  height: 1.5rem;
-}
-.label {
-  position: absolute;
-  left: 2rem;
-  right: 1.6rem;
-  bottom: calc(50% + 0.45rem);
-  font-size: 0.9rem;
-  line-height: 1.15;
-  color: var(--ink-soft);
-}
-
-/* Arrowheads: the owner's line ends pointing at the program, and the
-   agent's line starts pointing at it. */
-[data-side="owner"] .rail::after,
-[data-side="agent"] .rail::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  translate: 0 -50%;
-  border: 0.55rem solid transparent;
-}
-[data-side="owner"] .rail::after {
-  right: 0;
-  border-left: 0.9rem solid var(--ink-b);
-  border-right: 0;
-}
-[data-side="agent"] .rail::after {
-  left: 0;
-  border-right: 0.9rem solid var(--ink-a);
-  border-left: 0;
-}
-[data-side="agent"] .rail {
-  margin-right: 0;
-  margin-left: -0.2rem;
-}
-[data-side="agent"] .rail::before {
-  border-top-color: var(--ink-a);
-}
-[data-side="agent"] .dot {
-  left: auto;
-  right: 1.4rem;
-}
-[data-side="agent"] .label {
-  left: 1.6rem;
-  right: 2rem;
-  text-align: right;
-}
-
-@media (max-width: 56rem) {
+@media (min-width: 56rem) {
+  .diagram {
+    display: block;
+  }
   .parties {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.4rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
   }
   .party {
-    grid-template-rows: auto;
-    grid-template-columns: 3rem minmax(0, 1fr);
-    column-gap: 0.4rem;
-    padding-right: 0;
+    justify-items: center;
+    text-align: center;
+    padding-inline: 1.4rem;
   }
-  .party h3,
-  .party p {
-    grid-column: 2;
-    max-width: 38ch;
-  }
-  .rail {
-    grid-column: 1;
-    grid-row: 1 / span 2;
-    height: auto;
-    margin: 0 !important;
-  }
-  .rail::before {
-    left: 50%;
-    right: auto;
-    top: 0;
-    bottom: 0;
-    border-top: 0;
-    border-left: 3px double var(--ink-b);
-  }
-  .dot,
-  [data-side="agent"] .dot {
-    left: 50%;
-    right: auto;
-    top: 0.5rem;
-    translate: -50% 0;
-  }
-  .label {
-    display: none;
-  }
-  [data-side="owner"] .rail::after,
-  [data-side="agent"] .rail::after {
+  .party h3::before {
     display: none;
   }
 }

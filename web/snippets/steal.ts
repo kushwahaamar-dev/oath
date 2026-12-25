@@ -1,6 +1,7 @@
-// Spend from the purse with nothing but the agent's key. Run it with:
+// Spend from the purse with nothing but the agent's key. Save this as steal.mts
+// (the .mts matters: it uses top-level await), then run:
 //   npm i @solana/web3.js @solana/spl-token bs58 tsx
-//   npx tsx steal.ts
+//   npx tsx steal.mts
 import {
   getAssociatedTokenAddressSync,
   TOKEN_PROGRAM_ID,

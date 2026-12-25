@@ -47,7 +47,13 @@
   scroll-margin-top: 1rem;
 }
 .body h2 {
-  font-size: 2rem;
+  font-size: 1.7rem;
+  padding-top: 0.9rem;
+  border-top: 3px double var(--ink);
+  font-family: var(--font-archivo), sans-serif;
+  font-variation-settings: "wdth" 112;
+  font-weight: 700;
+  letter-spacing: 0;
 }
 .body h3 {
   font-size: 1.25rem;

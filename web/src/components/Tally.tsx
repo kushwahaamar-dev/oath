@@ -12,8 +12,8 @@ export async function Tally() {
   if (tally === "down") return <Unreachable what="the list of attempts" />;
   if (!tally) return null;
 
-  const { attempts, counted, refused, readAt: now } = tally;
-  if (counted === 0) {
+  const { attempts: shown, readAt: now } = tally;
+  if (shown.length === 0) {
     return (
       <p className={styles.empty}>
         Nobody has tried yet. The first attempt will show up here within a few
@@ -21,7 +21,7 @@ export async function Tally() {
       </p>
     );
   }
-  const shown = attempts.filter((a) => a.kind !== "other");
+  const refused = shown.filter((a) => a.outcome === "refused").length;
   const first = shown.slice(0, 8);
   const rest = shown.slice(8);
   const row = (a: (typeof shown)[number]) => (
@@ -37,7 +37,10 @@ export async function Tally() {
             <code>{a.error}</code>
           </>
         ) : (
-          "Went through"
+          <>
+            <span className={styles.tick} aria-hidden="true" />
+            Went through
+          </>
         )}
       </span>
       <a
@@ -55,13 +58,11 @@ export async function Tally() {
     <div className={styles.tally}>
       <p className={styles.count}>
         <span className={styles.number}>{refused.toLocaleString("en-US")}</span>
-        <span>
-          of the last {counted.toLocaleString("en-US")} transactions involving
-          the agent&apos;s key were refused.{" "}
-          {(counted - refused).toLocaleString("en-US")} went through. Counted
-          from the chain
-          {counted === 1000 ? ", which lists at most 1,000 at a time" : ""}.
-          Setup transactions are counted but not listed below.
+        <span className={styles.sentence}>
+          of the last {shown.length.toLocaleString("en-US")} attempts on the
+          agent&apos;s money were refused by the program.{" "}
+          {(shown.length - refused).toLocaleString("en-US")} went through.
+          Counted from the chain. Setting the agent up is not counted.
         </span>
       </p>
       <ol className={styles.list} aria-label="Most recent attempts">

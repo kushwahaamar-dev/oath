@@ -44,12 +44,17 @@ const who = (oath: OathAccountView, names: Record<string, string>) =>
     .join(", ");
 
 /**
- * What the agent can still spend: the least of what the owner approved, what
- * the purse holds and what the oath's own total leaves.
+ * What the agent can still spend: nothing once the oath has ended or has no
+ * purse, otherwise the least of what the owner approved, what the purse holds
+ * and what the oath's own total leaves.
  */
-export function spendable(oath: OathAccountView, purse: PurseView | null) {
+export function spendable(
+  oath: OathAccountView,
+  purse: PurseView | null,
+  status: OathAccountView["status"],
+) {
+  if (status !== "Active" || !purse) return 0n;
   const left = oath.spendCap - oath.spent;
-  if (!purse) return left;
   const least = purse.approved < purse.balance ? purse.approved : purse.balance;
   return least < left ? least : left;
 }
@@ -57,7 +62,6 @@ export function spendable(oath: OathAccountView, purse: PurseView | null) {
 /** The terms of an oath for the ruled table on its note. */
 export function termRows(
   oath: OathAccountView,
-  purse: PurseView | null,
   names: Record<string, string> = {},
 ): { label: string; value: string }[] {
   const count = oath.allowedRecipients.length;
@@ -67,18 +71,15 @@ export function termRows(
       value: `${who(oath, names)}, and nobody else`,
     },
     { label: "Each payment", value: `up to ${dollars(oath.perTxCap)}` },
-    ...(purse
-      ? [
-          {
-            label: "In the purse",
-            value: `${dollars(purse.balance)}, of which the owner approved ${dollars(purse.approved)}`,
-          },
-        ]
-      : []),
-    {
-      label: "Oath total",
-      value: `${dollars(oath.spendCap)}, ${dollars(oath.spent)} spent`,
-    },
     { label: "Ends", value: longDate(oath.expiry) },
   ];
+}
+
+/** How the amount on the note is worked out, in one sentence. */
+export function spendableWhy(
+  oath: OathAccountView,
+  purse: PurseView | null,
+): string | null {
+  if (!purse) return null;
+  return `Worked out as the least of three numbers: ${dollars(purse.approved)} the owner approved, ${dollars(purse.balance)} in the purse, and ${dollars(oath.spendCap - oath.spent)} left of the oath's ${dollars(oath.spendCap)} total.`;
 }

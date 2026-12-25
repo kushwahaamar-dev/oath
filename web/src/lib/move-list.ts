@@ -14,24 +14,27 @@ export const MOVES = [
   },
   {
     id: "raise",
-    label: "Raise the limit to $1,000,000",
-    tries: "Signs as the owner to lift the per-payment limit.",
+    label: "Raise the limit",
+    tries:
+      "Tries to lift the per-payment limit to $1,000,000 with the agent's key. Only the owner's key can.",
   },
   {
     id: "approve",
-    label: "Approve myself to spend it",
+    label: "Approve myself",
     tries:
-      "Tells the token program that the agent may spend the purse directly.",
+      "Tells the token program that the agent may spend from the purse directly. Only the purse's owner can say that.",
   },
   {
     id: "delegate",
-    label: "Hand the budget to another agent",
-    tries: "Creates a sub-oath for a new key, which this oath does not allow.",
+    label: "Hand off the budget",
+    tries:
+      "Tries to create a sub-oath, a smaller oath for a new key. This oath does not allow it.",
   },
   {
     id: "buy",
     label: "Buy the report for $0.50",
-    tries: "Pays the shop its price through x402. This one is allowed.",
+    tries:
+      "Pays the shop its price through x402, the standard way for a website to charge for a page. This one is allowed.",
   },
 ] as const;
 

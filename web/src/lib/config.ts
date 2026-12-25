@@ -18,3 +18,6 @@ function clusterQuery() {
 /** The only command Oath asks you to run on your own machine. */
 export const MCP_COMMAND =
   "claude mcp add oath -- npx -y https://github.com/kushwahaamar-dev/oath/releases/latest/download/oath-mcp.tgz --practice";
+
+export const SDK_INSTALL =
+  "npm install https://github.com/kushwahaamar-dev/oath/releases/latest/download/oath-sdk.tgz";
