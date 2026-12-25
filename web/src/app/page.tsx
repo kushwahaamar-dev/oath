@@ -71,17 +71,24 @@ export default async function Home() {
               status={note.status}
               amount={dollars(note.purse?.balance ?? 0n)}
               caption={
-                <>
-                  in the purse. The oath may spend up to{" "}
-                  {dollars(
-                    note.purse
-                      ? note.purse.approved < note.purse.balance
-                        ? note.purse.approved
-                        : note.purse.balance
-                      : 0n,
-                  )}{" "}
-                  of it.
-                </>
+                note.status === "Active" ? (
+                  <>
+                    in the purse. The oath may spend up to{" "}
+                    {dollars(
+                      note.purse
+                        ? note.purse.approved < note.purse.balance
+                          ? note.purse.approved
+                          : note.purse.balance
+                        : 0n,
+                    )}{" "}
+                    of it.
+                  </>
+                ) : (
+                  <>
+                    in the purse. This oath has ended, so every move below is
+                    refused.
+                  </>
+                )
               }
             >
               <ul className={styles.terms}>

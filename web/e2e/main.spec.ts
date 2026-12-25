@@ -100,7 +100,7 @@ test("steal, get refused, buy a report, then the owner takes the money back", as
   await page.reload();
   const tally = page.getByRole("list", { name: "Most recent attempts" });
   await expect(
-    tally.getByText(/Refused: The recipient is not on this oath's list/),
+    tally.getByText(/Refused: The recipient is not on this oath's list/).first(),
   ).toBeVisible({ timeout: 20_000 });
   await expect(tally.getByText("Went through").first()).toBeVisible();
 

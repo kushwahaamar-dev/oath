@@ -157,7 +157,7 @@ button {
   fill: none;
   stroke-width: 0.16;
   stroke-linecap: round;
-  opacity: light-dark(0.22, 0.85);
+  opacity: light-dark(0.22, 0.6);
 }
 .fibres path {
   vector-effect: non-scaling-stroke;

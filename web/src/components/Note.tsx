@@ -42,6 +42,7 @@ export function Note({
         punched ? { ["--holes" as string]: holesMask(punched) } : undefined
       }
     >
+      {punched ? <div className={styles.holes} aria-hidden="true" /> : null}
       <Ribbon address={address} side="top" />
       <Ribbon address={address} side="bottom" />
       <Ribbon address={address} side="left" />

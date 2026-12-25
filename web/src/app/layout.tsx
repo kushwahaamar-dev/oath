@@ -24,6 +24,11 @@ const martian = Martian_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : "http://localhost:42013",
+  ),
   title: {
     default: "Oath: try to steal an AI agent's money",
     template: "%s | Oath",

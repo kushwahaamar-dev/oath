@@ -94,12 +94,14 @@ function Read({ address, note }: { address: string; note: NoteData }) {
             ? "left in this sub-oath's budget."
             : purse
               ? "in the purse, owned by the user who made this oath."
-              : "No purse has been opened for this oath yet."
+              : live
+                ? "No purse is open for this oath yet."
+                : "The purse is closed, so nothing is left to spend."
         }
       >
         <p className={styles.spent}>
           {dollars(oath.spent)} spent of {dollars(oath.spendCap)}.{" "}
-          {isChild
+          {isChild || !purse
             ? ""
             : `The purse's owner has approved ${dollars(purse?.approved ?? 0n)} for it to spend.`}
         </p>
