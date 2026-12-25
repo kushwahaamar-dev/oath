@@ -1,8 +1,5 @@
 import { Keypair } from "@solana/web3.js";
-import {
-  deriveDelegationLinkPda,
-  deriveOathPdas,
-} from "@oath-protocol/sdk";
+import { deriveDelegationLinkPda, deriveOathPdas } from "@oath-protocol/sdk";
 import { describe, expect, it } from "vitest";
 
 import { runCli } from "../src/index.js";

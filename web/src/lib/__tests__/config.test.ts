@@ -20,7 +20,9 @@ describe("config", () => {
     vi.resetModules();
     const mod = await import("@/lib/config");
     expect(mod.env.NEXT_PUBLIC_SOLANA_CLUSTER).toBe("devnet");
-    expect(mod.env.NEXT_PUBLIC_SOLANA_RPC_URL).toBe("https://api.devnet.solana.com");
+    expect(mod.env.NEXT_PUBLIC_SOLANA_RPC_URL).toBe(
+      "https://api.devnet.solana.com",
+    );
     expect(mod.env.NEXT_PUBLIC_OATH_PROGRAM_ID).toBe(
       "2Uvqbnt6kiaB7Y3AHhtS2FLWRFrJweRebtErSQE2kPmy",
     );

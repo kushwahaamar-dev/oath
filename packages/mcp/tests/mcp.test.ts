@@ -1,8 +1,5 @@
 import { Keypair } from "@solana/web3.js";
-import {
-  deriveActionReceiptPda,
-  deriveOathPdas,
-} from "@oath-protocol/sdk";
+import { deriveActionReceiptPda, deriveOathPdas } from "@oath-protocol/sdk";
 import { describe, expect, it } from "vitest";
 
 import { MCP_TOOLS, handleJsonRpcMessage } from "../src/index.js";
