@@ -1,4 +1,11 @@
-import { type OathTerms, usdc } from "@oath-protocol/sdk";
+import {
+  deriveActionReceiptPda,
+  deriveDelegationLinkPda,
+  deriveVaultPda,
+  DomainMerkleTree,
+  type OathTerms,
+  usdc,
+} from "@oath-protocol/sdk";
 import { Keypair, type PublicKey } from "@solana/web3.js";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -30,13 +37,20 @@ beforeEach(async () => {
 
 async function delegate(
   over: Partial<OathTerms> = {},
-  { parent = root, from = w.agent, to = w.wallet(), oathId = 1n } = {},
+  {
+    parent = root,
+    from = w.agent,
+    to = w.wallet(),
+    oathId = 1n,
+    proof = [] as Uint8Array[],
+  } = {},
 ) {
   const { ix, oath } = await w.client.buildDelegateOathIx({
     delegator: from.publicKey,
     subAgent: to.publicKey,
     parentOath: parent,
     oathId,
+    domainsProof: proof,
     terms: w.terms({
       spendCap: usdc(8),
       perTxCap: usdc(2),
@@ -305,4 +319,252 @@ describe("a sub-agent after the user ended the root oath", () => {
       "ParentOathInactive",
     );
   });
+});
+
+describe("an approval left on the purse", () => {
+  it("is spent by a new oath at the same address without the user approving again", async () => {
+    await w.pay(root, usdc(5));
+    await w.client.send(
+      [await w.client.buildRevokeOathIx(await w.oath(root))],
+      [w.user],
+    );
+    w.advance(DAY);
+    await close(root, w.user);
+
+    const before = await w.client.fetchPurse(w.user.publicKey, root);
+    expect(before?.approved).toBe(usdc(15));
+    const again = await w.createOath({
+      actionTypes: ["Payment"],
+      spendCap: usdc(100),
+      perTxCap: usdc(15),
+    });
+    expect(again.equals(root)).toBe(true);
+    await w.pay(again, usdc(15));
+    expect(await w.dollars(w.shop)).toBe(usdc(20));
+  });
+});
+
+describe("what strangers can do before an account exists", () => {
+  it("does not stop an oath, a sub-oath, a receipt or a purse from being made", async () => {
+    const sub = w.wallet();
+    const addresses = (oath: PublicKey) => [
+      oath,
+      deriveVaultPda(oath)[0],
+      deriveDelegationLinkPda(oath)[0],
+      deriveActionReceiptPda(oath, 1)[0],
+    ];
+    const next = w.oathAddress(w.user.publicKey, w.agent.publicKey, 9n);
+    const child = w.oathAddress(w.agent.publicKey, sub.publicKey, 9n);
+    for (const a of [...addresses(next), ...addresses(child)]) {
+      w.svm.airdrop(a, 1n);
+    }
+    const created = await w.createOath(
+      { actionTypes: ["Payment", "Delegate", "ApiCall"] },
+      { oathId: 9n },
+    );
+    await w.fund(created, usdc(5));
+    const mine = await delegate(
+      { allowedActionTypes: ["Payment", "ApiCall"] },
+      { parent: created, to: sub, oathId: 9n },
+    );
+    expect(mine.oath.equals(child)).toBe(true);
+    const { ix } = await w.client.buildRecordActionWithReceiptIx({
+      agent: w.agent.publicKey,
+      oath: created,
+      expectedSeq: 1,
+      actionType: "ApiCall",
+      recipient: w.shop,
+      amount: 0n,
+    });
+    await w.client.send([ix], [w.agent]);
+    await w.pay(created, usdc(1));
+  });
+});
+
+describe("numbers at their limits", () => {
+  it("cannot be pushed past what a u64 holds", async () => {
+    const max = 2n ** 64n - 1n;
+    const big = await w.createOath(
+      { spendCap: max, perTxCap: max, actionTypes: ["Payment", "DataRead"] },
+      { oathId: 3n },
+    );
+    const record = async (amount: bigint) =>
+      w.client.send(
+        [
+          await w.client.buildRecordActionIx({
+            agent: w.agent.publicKey,
+            oath: big,
+            actionType: "DataRead",
+            recipient: w.shop,
+            amount,
+          }),
+        ],
+        [w.agent],
+      );
+    await record(max - 1n);
+    await record(1n);
+    await refuses(record(1n), "MathOverflow");
+    await refuses(record(max), "MathOverflow");
+    expect((await w.oath(big)).spent).toBe(max);
+  });
+
+  it("cannot hand a sub-oath more than is left, however large the ask", async () => {
+    await refuses(
+      delegate({ spendCap: 2n ** 64n - 1n, perTxCap: 2n ** 64n - 1n }),
+      "DelegationScopeExceeded",
+    );
+    await delegate({ spendCap: usdc(20), perTxCap: usdc(2) });
+    await refuses(
+      delegate({ spendCap: 1n, perTxCap: 1n }, { oathId: 2n }),
+      "DelegationScopeExceeded",
+    );
+  });
+});
+
+describe("oaths above themselves and budgets claimed twice", () => {
+  it("an agent cannot hire itself into its own address", async () => {
+    const me = w.wallet();
+    const self = await w.createOath(
+      { actionTypes: ["Payment", "Delegate"] },
+      { user: me, agent: me, oathId: 4n },
+    );
+    const { ix } = await w.client.buildDelegateOathIx({
+      delegator: me.publicKey,
+      subAgent: me.publicKey,
+      parentOath: self,
+      oathId: 4n,
+      terms: w.terms({
+        allowedActionTypes: ["Payment"],
+        spendCap: usdc(1),
+        perTxCap: usdc(1),
+      }),
+    });
+    await refuses(w.client.send([ix], [me]), "AlreadyInUse");
+    // With another id it is just an ordinary sub-oath of itself.
+    const { ix: ok, oath } = await w.client.buildDelegateOathIx({
+      delegator: me.publicKey,
+      subAgent: me.publicKey,
+      parentOath: self,
+      oathId: 5n,
+      terms: w.terms({
+        allowedActionTypes: ["Payment"],
+        spendCap: usdc(1),
+        perTxCap: usdc(1),
+      }),
+    });
+    await w.client.send([ok], [me]);
+    expect((await w.client.fetchChain(oath)).length).toBe(1);
+  });
+
+  it("two sub-oaths asking for the same last dollars in one transaction", async () => {
+    const [a, b] = [w.wallet(), w.wallet()];
+    const ask = async (to: Keypair, id: bigint) =>
+      (
+        await w.client.buildDelegateOathIx({
+          delegator: w.agent.publicKey,
+          subAgent: to.publicKey,
+          parentOath: root,
+          oathId: id,
+          terms: w.terms({
+            spendCap: usdc(12),
+            perTxCap: usdc(2),
+            expiry: w.now + HOUR,
+            allowedActionTypes: ["Payment"],
+          }),
+        })
+      ).ix;
+    await refuses(
+      w.client.send([await ask(a, 1n), await ask(b, 2n)], [w.agent, a, b]),
+      "DelegationScopeExceeded",
+    );
+    expect((await w.oath(root)).spent).toBe(0n);
+  });
+
+  it("a sub-oath may last exactly as long as its parent and not a second more", async () => {
+    const root2 = await w.createOath(
+      { actionTypes: ["Payment", "Delegate"] },
+      { oathId: 6n },
+    );
+    const exp = (await w.oath(root2)).expiry;
+    await delegate(
+      { expiry: exp, spendCap: usdc(1), perTxCap: usdc(1) },
+      { parent: root2 },
+    );
+    await refuses(
+      delegate(
+        { expiry: exp + 1, spendCap: usdc(1), perTxCap: usdc(1) },
+        { parent: root2, oathId: 2n },
+      ),
+      "DelegationScopeExceeded",
+    );
+    w.setTime(exp - 1);
+    await delegate(
+      { expiry: exp, spendCap: usdc(1), perTxCap: usdc(1) },
+      { parent: root2, oathId: 3n },
+    );
+    w.setTime(exp);
+    await refuses(
+      delegate(
+        { expiry: exp + 1, spendCap: usdc(1), perTxCap: usdc(1) },
+        { parent: root2, oathId: 4n },
+      ),
+      "OathExpired",
+    );
+  });
+});
+
+describe("website lists below a parent", () => {
+  it.each([5, 6])(
+    "with %i sites: every subset is accepted only if it is one branch, and pays only its own sites",
+    async (n) => {
+      const sites = ["a", "b", "c", "d", "e", "f"]
+        .slice(0, n)
+        .map((s) => `${s}.com`);
+      const tree = new DomainMerkleTree(sites);
+      const parent = await w.createOath(
+        { websites: sites, actionTypes: ["Payment", "Delegate"] },
+        { oathId: 20n },
+      );
+      await w.fund(parent, usdc(20));
+      let accepted = 0;
+      for (let mask = 1; mask < 1 << n; mask++) {
+        const subset = sites.filter((_, i) => mask & (1 << i));
+        const small = new DomainMerkleTree(subset);
+        let proof: Uint8Array[] = [];
+        let branch = true;
+        try {
+          proof = tree.narrow(subset).proof;
+        } catch {
+          branch = false;
+        }
+        const helper = w.wallet();
+        const make = delegate(
+          {
+            allowedDomainsHash: small.root(),
+            spendCap: usdc("0.25"),
+            perTxCap: usdc("0.25"),
+          },
+          { parent, to: helper, oathId: BigInt(mask), proof },
+        );
+        // A set that is not one branch has no proof, so the empty proof is all it can offer.
+        if (!branch) {
+          await refuses(make, "DelegationScopeExceeded");
+          continue;
+        }
+        const sub = await make;
+        accepted++;
+        for (const site of sites) {
+          const pay = w.pay(sub.oath, usdc("0.01"), {
+            signer: helper,
+            domain: site,
+            merkleProof: subset.includes(site) ? small.getProof(site) : [],
+          });
+          if (subset.includes(site)) await pay;
+          else await refuses(pay, "InvalidDomainProof");
+        }
+      }
+      expect(accepted).toBeGreaterThan(n);
+    },
+    120_000,
+  );
 });

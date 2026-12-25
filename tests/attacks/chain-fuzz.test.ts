@@ -893,6 +893,7 @@ async function play(seed: number, steps: number) {
   for (let i = 0; i < steps; i++) {
     await actions[some(weights)]();
     await check(i);
+    await new Promise((resolve) => setImmediate(resolve));
   }
   return seen;
 }
