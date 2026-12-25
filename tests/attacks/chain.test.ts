@@ -255,3 +255,54 @@ describe("an agent whose wallet is empty", () => {
     expect(await sol(poor.publicKey)).toBe(Number(stake));
   });
 });
+
+describe("a sub-agent after the user ended the root oath", () => {
+  it("still gets receipts for its actions and can still hire others", async () => {
+    const types = ["Payment", "Delegate", "ApiCall"] as const;
+    const top = await w.createOath({ actionTypes: [...types] }, { oathId: 2n });
+    await w.fund(top, usdc(20));
+    const first = await delegate(
+      { allowedActionTypes: [...types] },
+      { parent: top },
+    );
+
+    await w.client.send(
+      [await w.client.buildRevokeOathIx(await w.oath(top))],
+      [w.user],
+    );
+    // Money stops at once.
+    await refuses(
+      w.pay(first.oath, usdc(1), { signer: first.agent }),
+      "ParentOathInactive",
+    );
+
+    // Declared actions and receipts do not.
+    const { ix, receipt } = await w.client.buildRecordActionWithReceiptIx({
+      agent: first.agent.publicKey,
+      oath: first.oath,
+      expectedSeq: 1,
+      actionType: "ApiCall",
+      recipient: w.shop,
+      amount: 0n,
+    });
+    await w.client.send([ix], [first.agent]);
+    expect((await w.client.fetchActionReceipt(first.oath, 1))?.pda).toEqual(
+      receipt,
+    );
+
+    // And it can start a new oath below the ended one, locking a stranger's stake in it.
+    const deeper = await delegate(
+      {
+        spendCap: usdc(1),
+        perTxCap: usdc(1),
+        allowedActionTypes: ["Payment", "ApiCall"],
+      },
+      { parent: first.oath, from: first.agent },
+    );
+    expect((await w.oath(deeper.oath)).status).toBe("Active");
+    await refuses(
+      w.pay(deeper.oath, usdc(1), { signer: deeper.agent }),
+      "ParentOathInactive",
+    );
+  });
+});

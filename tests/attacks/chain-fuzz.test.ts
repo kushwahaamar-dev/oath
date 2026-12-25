@@ -18,12 +18,17 @@ import { DAY, HOUR, World } from "../program/world.js";
  * oath can end. Each step the model says what must happen, the chain does it,
  * and any disagreement stops the run with the seed and the last steps.
  *
- * FUZZ_SECONDS sets how long to keep trying seeds (default 10). FUZZ_SEED
- * runs one seed, and FUZZ_STEPS sets its length.
+ * FUZZ_SECONDS sets how long to keep trying seeds (default 10), starting at
+ * FUZZ_FROM. FUZZ_SEED runs one seed, and FUZZ_STEPS sets its length.
+ *
+ * The model follows the program where the program departs from its promises
+ * (a sub-oath's actions are only checked against its own oath, and a stranger's
+ * cascade returns the stake at once). Those are shown in chain.test.ts.
  */
 
 const SECONDS = Number(process.env.FUZZ_SECONDS ?? 10);
 const ONE_SEED = process.env.FUZZ_SEED ? Number(process.env.FUZZ_SEED) : null;
+const FROM = Number(process.env.FUZZ_FROM ?? 1);
 const STEPS = Number(process.env.FUZZ_STEPS ?? 120);
 
 const SITES = ["a.com", "b.com", "c.com", "d.com", "e.com"];
@@ -115,13 +120,13 @@ async function play(seed: number, steps: number) {
   const links = new Map<string, Link>();
   const purses = new Map<string, Purse>();
   const everSeen = new Set<string>();
+  const closed: { user: Keypair; agent: Keypair; id: bigint }[] = [];
   const received = new Map(pool.map((p) => [key(p), 0n]));
   const log: string[] = [];
   const seen: Record<string, number> = {};
   const count = (what: string) => (seen[what] = (seen[what] ?? 0) + 1);
 
   const active = (o: Oath) => o.status === "Active" && w.now < o.expiry;
-  const sitesOf = (o: Oath) => o.sites;
   const treeOf = (sites: string[]) => new DomainMerkleTree(sites);
   const rootHash = (sites: string[] | null) =>
     sites ? treeOf(sites).root() : new Uint8Array(32);
@@ -183,8 +188,6 @@ async function play(seed: number, steps: number) {
     expiry: o.expiry,
   });
   const purseKey = (o: Oath) => key(derivePurse(o.user.publicKey, o.addr));
-  const oathFor = (a: PublicKey) =>
-    [...oaths.values()].find((o) => o.addr.equals(a));
 
   const randomSites = (): string[] | null => {
     const r = pick(6);
@@ -277,10 +280,17 @@ async function play(seed: number, steps: number) {
   };
 
   const actions = {
-    async createRoot() {
-      const user = some(keys);
-      const agent = some(keys);
-      const id = BigInt(1 + pick(2));
+    async createRoot(forced?: {
+      user: Keypair;
+      agent: Keypair;
+      id: bigint;
+    }): Promise<void> {
+      // Half the time, take the address of an oath that was closed.
+      const again =
+        forced ?? (closed.length && chance(2) ? some(closed) : null);
+      const user = again?.user ?? some(keys);
+      const agent = again?.agent ?? some(keys);
+      const id = again?.id ?? BigInt(1 + pick(2));
       const addr = w.oathAddress(user.publicKey, agent.publicKey, id);
       const cap = dollars() * BigInt(2 + pick(4));
       const perTx = 1n + BigInt(pick(Number(cap)));
@@ -297,7 +307,7 @@ async function play(seed: number, steps: number) {
             ]),
           ];
       const recipients = chance(4) ? randomRecipients() : [w.shop, alt];
-      const expiry = w.now + (4 + pick(40)) * HOUR;
+      const expiry = w.now + (2 + pick(20)) * HOUR;
       const o: Oath = {
         addr,
         user,
@@ -629,10 +639,10 @@ async function play(seed: number, steps: number) {
       }
     },
 
-    async settle() {
+    async settle(forced?: Link): Promise<void> {
       const open = [...links.values()];
       if (!open.length) return;
-      const l = some(open);
+      const l = forced ?? some(open);
       const child = incumbent(l.child)!;
       const parent = incumbent(l.parent);
       const unspent = child.cap - child.spent;
@@ -646,6 +656,7 @@ async function play(seed: number, steps: number) {
         );
       });
       if (ok) {
+        if (parent && !counts) count("stale settle");
         if (counts) parent!.spent -= unspent;
         links.delete(key(l.child));
       }
@@ -676,10 +687,13 @@ async function play(seed: number, steps: number) {
       }
     },
 
-    async end() {
+    async end(forced?: Oath): Promise<void> {
       if (!oaths.size) return;
-      const o = some([...oaths.values()]);
-      const how = some(["revoke", "fulfill", "expire"] as const);
+      const o = forced ?? some([...oaths.values()]);
+      const how = forced
+        ? "revoke"
+        : some(["revoke", "fulfill", "expire"] as const);
+      if (!forced && !chance(3) && o.status !== "Active") return;
       const afterWindow = w.now >= o.expiry + DAY;
       const allowed =
         o.status === "Active" && (how !== "expire" || afterWindow);
@@ -742,9 +756,15 @@ async function play(seed: number, steps: number) {
       }
     },
 
-    async close() {
+    async close(forced?: Oath): Promise<void> {
       if (!oaths.size) return;
-      const o = some([...oaths.values()]);
+      const ready = [...oaths.values()].filter(
+        (x) =>
+          x.status !== "Active" && w.now >= x.expiry && !links.has(key(x.addr)),
+      );
+      const o =
+        forced ??
+        (ready.length && !chance(5) ? some(ready) : some([...oaths.values()]));
       const allowed =
         o.status !== "Active" && w.now >= o.expiry && !links.has(key(o.addr));
       const ok = await attempt(allowed, "close", async () =>
@@ -758,7 +778,10 @@ async function play(seed: number, steps: number) {
           [o.user],
         ),
       );
-      if (ok) oaths.delete(key(o.addr));
+      if (ok) {
+        oaths.delete(key(o.addr));
+        closed.push(o);
+      }
     },
 
     async extend() {
@@ -820,6 +843,24 @@ async function play(seed: number, steps: number) {
       }
     },
 
+    /** Close a parent with unsettled children, make it again, then settle them. */
+    async stale(): Promise<void> {
+      const parents = [...links.values()]
+        .map((l) => incumbent(l.parent))
+        .filter((p): p is Oath => !!p && !linkAbove(p));
+      if (!parents.length) return;
+      const p = some(parents);
+      if (w.now < p.expiry) w.setTime(p.expiry);
+      if (p.status === "Active") await actions.end(p);
+      await actions.close(p);
+      if (oaths.has(key(p.addr))) return;
+      await actions.createRoot({ user: p.user, agent: p.agent, id: p.id });
+      await actions.fund(incumbent(p.addr));
+      for (const l of [...links.values()])
+        if (l.parent.equals(p.addr)) await actions.settle(l);
+      count("stale run");
+    },
+
     async wait() {
       const edges = [...oaths.values()].flatMap((o) => [
         o.expiry - 1,
@@ -847,6 +888,7 @@ async function play(seed: number, steps: number) {
     ...Array<"close">(3).fill("close"),
     ...Array<"slash">(1).fill("slash"),
     ...Array<"wait">(4).fill("wait"),
+    "stale",
   ];
   for (let i = 0; i < steps; i++) {
     await actions[some(weights)]();
@@ -860,7 +902,7 @@ describe("a richer model of the whole life of oaths", () => {
     const totals: Record<string, number> = {};
     const started = Date.now();
     let runs = 0;
-    for (let seed = ONE_SEED ?? 1; ; seed++) {
+    for (let seed = ONE_SEED ?? FROM; ; seed++) {
       const seen = await play(seed, STEPS);
       runs++;
       for (const [k, v] of Object.entries(seen))
