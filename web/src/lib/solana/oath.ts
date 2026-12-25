@@ -336,3 +336,19 @@ export async function fetchAllOathViews(): Promise<OathView[]> {
     .map((r) => projectOath(r.publicKey, r.account as unknown as RawOathAccount))
     .sort((a, b) => b.created_at - a.created_at);
 }
+
+// Oath layout: 8-byte discriminator, then `user` (8) and `agent` (40), both
+// fixed 32-byte pubkeys ahead of any variable-length field.
+const OATH_AGENT_OFFSET = 40;
+
+/** Every oath for one agent; the RPC filters on the agent bytes, not us. */
+export async function fetchOathViewsByAgent(agent: PublicKey): Promise<OathView[]> {
+  const program = getOathProgram();
+  const rows = await program.account.oath.all([
+    { memcmp: { offset: OATH_AGENT_OFFSET, bytes: agent.toBase58() } },
+  ]);
+  return rows
+    .map((r) => projectOath(r.publicKey, r.account as unknown as RawOathAccount))
+    .filter((o) => o.agent_pubkey === agent.toBase58())
+    .sort((a, b) => b.created_at - a.created_at);
+}
