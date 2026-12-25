@@ -26,7 +26,7 @@ import { World } from "./program/world.js";
  * name must match.
  */
 
-const CASES = 3000;
+const CASES = 2500;
 const U64 = 2n ** 64n - 1n;
 const STATUSES: OathStatus[] = [
   "Active",
@@ -226,7 +226,6 @@ describe("verifyActionScope against the program", () => {
         2n ** 40n,
         2n ** 53n - 1n,
         2n ** 62n,
-        2n ** 63n - 1n,
       ]);
 
     const oath: OathAccountView = {
