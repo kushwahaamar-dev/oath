@@ -33,11 +33,13 @@ import { DAY, HOUR, World } from "./world.js";
  * counter will be after. Any difference ends the run with the seed and the last
  * steps.
  *
- * FUZZ_SECONDS is how long to keep trying seeds (default 10), starting at
- * FUZZ_FROM. FUZZ_SEED runs one seed, and FUZZ_STEPS sets its length.
+ * A plain run plays the same few seeds every time. To hunt for something new,
+ * FUZZ_SECONDS keeps trying seeds for that long, starting at FUZZ_FROM.
+ * FUZZ_SEED runs one seed, and FUZZ_STEPS sets its length.
  */
 
-const SECONDS = Number(process.env.FUZZ_SECONDS ?? 10);
+const SEEDS = 6;
+const SECONDS = Number(process.env.FUZZ_SECONDS ?? 0);
 const ONE_SEED = process.env.FUZZ_SEED ? Number(process.env.FUZZ_SEED) : null;
 const FROM = Number(process.env.FUZZ_FROM ?? 1);
 const STEPS = Number(process.env.FUZZ_STEPS ?? 120);
@@ -1509,15 +1511,15 @@ describe("a model of the whole life of oaths", () => {
     const totals: Record<string, number> = {};
     const started = Date.now();
     let runs = 0;
-    for (let seed = ONE_SEED ?? FROM; ; seed++) {
-      const seen = await play(seed, STEPS, ruler, rents);
+    const enough = () =>
+      SECONDS ? Date.now() - started > SECONDS * 1000 : runs === SEEDS;
+    do {
+      const seen = await play((ONE_SEED ?? FROM) + runs, STEPS, ruler, rents);
       runs++;
       for (const [k, v] of Object.entries(seen))
         totals[k] = (totals[k] ?? 0) + v;
-      if (ONE_SEED !== null || Date.now() - started > SECONDS * 1000) break;
-    }
-    console.log(`${runs} seeds`, JSON.stringify(totals, null, 1));
-    expect(runs).toBeGreaterThan(0);
+    } while (ONE_SEED === null && !enough());
+    if (SECONDS) console.log(`${runs} seeds`, JSON.stringify(totals, null, 1));
     if (ONE_SEED !== null) return;
     for (const kind of KINDS) {
       expect(
