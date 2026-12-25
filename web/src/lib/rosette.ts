@@ -174,3 +174,21 @@ export function punchedWord(word: string): {
   });
   return { holes, columns: word.length * 6 - 1 };
 }
+
+/**
+ * A mask that is solid except for the dots of a word, as a data URI for
+ * `mask-image`. The solid part is far larger than any note.
+ */
+export function holesMask(word: string): string {
+  const { holes, columns } = punchedWord(word);
+  const half = columns / 2;
+  const circles = holes
+    .map(({ x, y }) => {
+      const cx = x - half + 0.5;
+      const cy = y - 3.5 + 0.5;
+      return `M${cx - 0.36} ${cy}a0.36 0.36 0 1 0 0.72 0a0.36 0.36 0 1 0-0.72 0`;
+    })
+    .join("");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-half - 1} -5 ${columns + 2} 10" preserveAspectRatio="xMidYMid meet"><path fill-rule="evenodd" d="M-500-500h1000v1000h-1000z${circles}"/></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}

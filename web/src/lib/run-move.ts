@@ -92,7 +92,7 @@ export async function runMove(rig: Rig, built: Built): Promise<Attempt> {
   throw new MoveFailed({ kind: "not-confirmed", signature });
 }
 
-async function readBack(
+export async function readBack(
   connection: Connection,
   signature: string,
   names: Record<string, string>,

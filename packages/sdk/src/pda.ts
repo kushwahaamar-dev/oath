@@ -12,10 +12,11 @@ import {
   VAULT_SEED,
 } from "./constants.js";
 
+/** Browsers' Buffer polyfill has no `writeBigUInt64LE`, so write the bytes by hand. */
 function u64LeBuffer(value: bigint): Buffer {
-  const buf = Buffer.alloc(8);
-  buf.writeBigUInt64LE(value, 0);
-  return buf;
+  const bytes = new Uint8Array(8);
+  new DataView(bytes.buffer).setBigUint64(0, value, true);
+  return Buffer.from(bytes);
 }
 
 export function deriveOathPda(

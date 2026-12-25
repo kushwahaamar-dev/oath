@@ -1,0 +1,54 @@
+.key {
+  container-type: inline-size;
+  display: grid;
+  gap: 1rem;
+  padding-block: 1.1rem 0;
+  border-top: 3px double var(--ink);
+}
+
+/* 22 characters a row, 4 rows. The width is set in characters, and the font
+   size is picked so that 22 of them fill the box. */
+.secret {
+  --cols: 11;
+  --advance: 0.7;
+  margin: 0;
+  width: calc(var(--cols) * 1ch);
+  max-width: 100%;
+  font-family: var(--font-martian), monospace;
+  font-variation-settings: "wdth" 100;
+  font-weight: 560;
+  font-size: calc(100cqw / (var(--cols) * var(--advance)));
+  line-height: 1.34;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+  user-select: all;
+  background:
+    linear-gradient(to bottom, transparent calc(100% - 1px), var(--rule-soft) 0) 0 0 / 100% 1lh;
+  letter-spacing: 0;
+  padding-bottom: 0.1em;
+  color: light-dark(var(--ink), var(--ink-a));
+  text-shadow: 0 0 0.3em light-dark(transparent, color-mix(in srgb, var(--ink-a) 45%, transparent));
+}
+
+@container (min-width: 44rem) {
+  .secret {
+    --cols: 22;
+  }
+}
+
+.under {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem 1.4rem;
+  padding-bottom: 1.1rem;
+  border-bottom: 3px double var(--ink);
+  font-size: 0.95rem;
+  color: var(--ink-soft);
+}
+.under code {
+  overflow-wrap: anywhere;
+}
+.under p {
+  max-width: 54ch;
+}

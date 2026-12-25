@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 
 import { RateLimit } from "../src/lib/rate-limit";
 import { buildMove } from "../src/lib/moves";
-import { handleSponsor } from "../src/lib/sponsor-handler";
+import { handleSponsor, type SponsorDeps } from "../src/lib/sponsor-handler";
 import { arena } from "./arena";
 
 const MEMO = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
@@ -39,7 +39,7 @@ function transaction(
 
 async function setup(over: { balance?: number; perClient?: number } = {}) {
   const a = await arena();
-  const deps = {
+  const deps: SponsorDeps = {
     sponsor: a.sponsor,
     balance: async () => over.balance ?? 1_000_000_000,
     perClient: new RateLimit(over.perClient ?? 100, 60_000),

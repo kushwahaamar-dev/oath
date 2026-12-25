@@ -5,9 +5,11 @@ import {
   type VersionedTransaction,
   type VersionedTransactionResponse,
 } from "@solana/web3.js";
+import type { TransactionMetadata } from "litesvm";
 import { describe, expect, it } from "vitest";
 
-import { describe as sentence, readAttempt } from "../src/lib/attempts";
+import { describe as sentence } from "../src/lib/attempt-text";
+import { readAttempt } from "../src/lib/attempts";
 import { dollars } from "../src/lib/format";
 import { buildMove } from "../src/lib/moves";
 import { MOVES } from "../src/lib/move-list";
@@ -42,7 +44,7 @@ async function land(tx: VersionedTransaction, t: Awaited<ReturnType<typeof arena
   tx.sign([t.sponsor]);
   try {
     const signature = await t.w.connection.sendRawTransaction(tx.serialize());
-    const logs = t.w.connection.result(signature)!.meta?.().logs() ?? [];
+    const logs = (t.w.connection.result(signature) as TransactionMetadata).logs();
     return recorded(tx, signature, logs, false);
   } catch (error) {
     if (!(error instanceof SendTransactionError)) throw error;

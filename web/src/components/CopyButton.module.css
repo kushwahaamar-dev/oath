@@ -1,0 +1,11 @@
+.copy {
+  padding: 0.4rem 0.9rem 0.45rem;
+  border: 1.5px solid var(--ink);
+  background: transparent;
+  cursor: pointer;
+  font-weight: 650;
+  font-size: 0.95rem;
+}
+.copy:hover {
+  background: color-mix(in srgb, var(--ink-a) 16%, transparent);
+}

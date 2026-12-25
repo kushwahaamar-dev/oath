@@ -1,0 +1,13 @@
+.box {
+  display: grid;
+  gap: 0.4rem;
+  padding: 1.2rem 1.4rem;
+  max-width: 58ch;
+  border: 1.5px dashed var(--ink);
+  background: var(--paper-deep);
+}
+.head {
+  font-variation-settings: "wdth" 115;
+  font-weight: 800;
+  font-size: 1.3rem;
+}

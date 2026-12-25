@@ -1,0 +1,38 @@
+.stamp {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 0.35rem 1rem 0.4rem;
+  border: 0.22rem double var(--stamp);
+  color: var(--stamp);
+  transform: rotate(-5deg);
+  filter: url(#stamp-ink);
+  animation: slam 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.word {
+  font-variation-settings: "wdth" 125;
+  font-weight: 900;
+  font-size: clamp(1.6rem, 6vw, 2.5rem);
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.sub {
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+@keyframes slam {
+  from {
+    opacity: 0;
+    transform: rotate(-9deg) scale(1.5);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(-5deg) scale(1);
+  }
+}

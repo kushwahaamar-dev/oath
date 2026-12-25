@@ -1,0 +1,79 @@
+.thread {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 2;
+  width: var(--thread);
+  overflow: hidden;
+  border-right: 1px solid var(--rule);
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--ink-a) 14%, transparent),
+    color-mix(in srgb, var(--ink-b) 14%, transparent)
+  );
+  user-select: none;
+}
+
+.thread span {
+  display: block;
+  width: 100vh;
+  height: var(--thread);
+  line-height: var(--thread);
+  transform-origin: 0 0;
+  transform: translateX(var(--thread)) rotate(90deg);
+  white-space: nowrap;
+  font-family: var(--font-martian), monospace;
+  font-size: 5.5px;
+  letter-spacing: 0.04em;
+  color: var(--ink-a);
+}
+
+.header,
+.main,
+.footer {
+  margin-left: calc(var(--thread) + var(--gutter));
+  margin-right: var(--gutter);
+  max-width: var(--wide);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 2rem;
+  padding-block: 1.1rem;
+}
+
+.mark {
+  font-variation-settings: "wdth" 125;
+  font-weight: 850;
+  font-size: 1.7rem;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+  margin-right: auto;
+}
+
+.nav {
+  display: flex;
+  gap: 1.6rem;
+}
+
+.nav a {
+  text-decoration: none;
+  padding-block: 0.35rem;
+  border-bottom: 1.5px solid transparent;
+}
+.nav a:hover {
+  border-bottom-color: var(--ink-b);
+}
+
+.footer {
+  padding-block: 3rem 4rem;
+  border-top: 1px solid var(--rule);
+  margin-top: 5rem;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+  max-width: min(var(--wide), calc(100vw - var(--thread) - 2 * var(--gutter)));
+}
+.footer p {
+  max-width: 62ch;
+}

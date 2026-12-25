@@ -1,0 +1,185 @@
+/*
+ * Two prints of one note. Light is the note on a desk. Dark is the same note
+ * under a UV lamp: the paper goes dark and does not glow, the inks do.
+ * `light-dark()` follows `color-scheme`, which the UV switch sets on <html>.
+ */
+:root {
+  color-scheme: light dark;
+
+  --paper: light-dark(#e3eeea, #0e0a1a);
+  --paper-deep: light-dark(#d3e3de, #171030);
+  --paper-lift: light-dark(#eef5f2, #1b1337);
+  --ink: light-dark(#0a2620, #e9e4fb);
+  --ink-soft: light-dark(#3b5750, #aaa2c8);
+  --rule: light-dark(rgb(10 38 32 / 0.28), rgb(190 170 255 / 0.28));
+  --rule-soft: light-dark(rgb(10 38 32 / 0.12), rgb(190 170 255 / 0.13));
+  --ink-a: light-dark(#0a6572, #3df2cf);
+  --ink-b: light-dark(#5a3d9e, #b99bff);
+  --ink-c: light-dark(#2a7f5a, #e4ff63);
+  --stamp: light-dark(#b0102b, #ff6d80);
+  --focus: light-dark(#5a3d9e, #e4ff63);
+  --selection: light-dark(rgb(90 61 158 / 0.28), rgb(228 255 99 / 0.3));
+  --iris: linear-gradient(100deg, var(--ink-a), var(--ink-b));
+
+  --measure: 62ch;
+  --thread: 1.35rem;
+  --gutter: clamp(1rem, 4vw, 3rem);
+  --wide: 76rem;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-archivo), "Helvetica Neue", Arial, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+  font-variation-settings: "wdth" 100;
+  font-kerning: normal;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--selection);
+  color: inherit;
+}
+
+a {
+  color: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  text-decoration-color: var(--ink-b);
+}
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-variation-settings: "wdth" 118;
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+code,
+kbd,
+samp,
+pre {
+  font-family: var(--font-martian), ui-monospace, Menlo, monospace;
+  font-variation-settings: "wdth" 100;
+  font-size: 0.86em;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip {
+  position: absolute;
+  left: 1rem;
+  top: -4rem;
+  z-index: 10;
+  padding: 0.6rem 0.9rem;
+  background: var(--ink);
+  color: var(--paper);
+}
+.skip:focus {
+  top: 0.75rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+.fibres {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  fill: none;
+  stroke-width: 0.16;
+  stroke-linecap: round;
+  opacity: light-dark(0.22, 0.85);
+}
+.fibres path {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.1px;
+}
+.fibre-a {
+  stroke: var(--ink-a);
+}
+.fibre-b {
+  stroke: var(--ink-b);
+}
+.fibre-c {
+  stroke: var(--ink-c);
+}
+
+.plain-list {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 0.8rem;
+  max-width: var(--measure);
+}
+.plain-list li::marker {
+  color: var(--ink-b);
+}

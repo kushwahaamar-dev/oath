@@ -1,0 +1,98 @@
+.note {
+  --ribbon: clamp(1.1rem, 3.2cqw, 1.9rem);
+  position: relative;
+  container-type: inline-size;
+  isolation: isolate;
+  background:
+    radial-gradient(120% 90% at 18% 40%, color-mix(in srgb, var(--ink-a) 9%, transparent), transparent 60%),
+    var(--paper-lift);
+  border: 1px solid var(--rule);
+  box-shadow: 0 1px 0 var(--rule-soft), 0 18px 40px -28px light-dark(rgb(10 38 32 / 0.6), rgb(0 0 0 / 0.9));
+  padding: calc(var(--ribbon) + clamp(1rem, 3cqw, 2.2rem));
+  min-height: 24rem;
+  -webkit-mask-image: var(--holes, none);
+  mask-image: var(--holes, none);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-position: center;
+  mask-position: center;
+}
+
+.face {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+}
+
+.rosette {
+  position: absolute;
+  z-index: -1;
+  width: 24rem;
+  right: -6rem;
+  top: -4rem;
+  opacity: 0.35;
+}
+
+.text {
+  position: relative;
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.amount {
+  font-variation-settings: "wdth" 125;
+  font-weight: 850;
+  font-size: calc(clamp(3rem, 17cqw, 8rem) * 7 / max(var(--len, 7), 7));
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  font-variant-numeric: lining-nums tabular-nums;
+  background: var(--iris);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  padding-bottom: 0.06em;
+}
+
+.caption {
+  font-size: 1.15rem;
+  max-width: 40ch;
+}
+
+.serial {
+  margin: 1.8rem 0 0;
+  overflow: hidden;
+  font-family: var(--font-martian), monospace;
+  font-size: 0.72rem;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  letter-spacing: 0.02em;
+}
+
+@container (min-width: 46rem) {
+  .face {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 2rem;
+    min-height: 19rem;
+  }
+  .rosette {
+    position: relative;
+    z-index: 0;
+    grid-column: 1;
+    right: auto;
+    top: auto;
+    width: min(150%, 31rem);
+    margin-left: -3.5rem;
+    margin-block: -3rem;
+    opacity: 1;
+  }
+  .text {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .amount {
+    font-size: calc(8.4cqw * 7 / max(var(--len, 7), 7));
+  }
+}

@@ -1,0 +1,43 @@
+.ribbon {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  background: var(--iris);
+  -webkit-mask-image: var(--tile);
+  mask-image: var(--tile);
+  -webkit-mask-repeat: repeat;
+  mask-repeat: repeat;
+}
+
+.top,
+.bottom {
+  left: 0;
+  right: 0;
+  height: var(--ribbon, 1.6rem);
+  -webkit-mask-size: auto 100%;
+  mask-size: auto 100%;
+}
+.top {
+  top: 0;
+}
+.bottom {
+  bottom: 0;
+  background: linear-gradient(100deg, var(--ink-b), var(--ink-a));
+}
+
+.left,
+.right {
+  top: var(--ribbon, 1.6rem);
+  bottom: var(--ribbon, 1.6rem);
+  width: var(--ribbon, 1.6rem);
+  -webkit-mask-size: 100% auto;
+  mask-size: 100% auto;
+}
+.left {
+  left: 0;
+  background: linear-gradient(180deg, var(--ink-a), var(--ink-b));
+}
+.right {
+  right: 0;
+  background: linear-gradient(180deg, var(--ink-b), var(--ink-a));
+}

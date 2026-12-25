@@ -19,7 +19,7 @@ export const longDate = (unixSeconds: number) =>
   DATE.format(new Date(unixSeconds * 1000));
 
 export const shortAddress = (address: string) =>
-  `${address.slice(0, 4)}…${address.slice(-4)}`;
+  `${address.slice(0, 4)}\u2060…\u2060${address.slice(-4)}`;
 
 /** "3 minutes ago", counted from `now`, both in unix seconds. */
 export function ago(then: number, now: number): string {
