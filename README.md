@@ -1,127 +1,90 @@
-# Oath — Smart contracts for agent behavior
+# Oath
 
-A pre-commitment and enforcement protocol for AI agents on Solana.
+Spending limits an AI agent can't get around.
 
-Before any consequential action, an AI agent posts a **signed, scoped, time-bound, stake-backed commitment on Solana**. The user co-signs. Every downstream action is gated by that commitment. Violations trigger automatic on-chain slashing. Nothing is trust-based.
+You decide who it may pay, how much at a time, how much in total and until when. The agent gets a key of its own, and that key can only spend through a small program on Solana that checks each payment against what you signed. If the agent is tricked, or its key is stolen, the limits still hold.
 
-[**Architecture spec**](./OATH_ARCHITECTURE.md) · [**Security policy**](./SECURITY.md) · devnet program [`2Uvqb…kPmy`](https://explorer.solana.com/address/2Uvqbnt6kiaB7Y3AHhtS2FLWRFrJweRebtErSQE2kPmy?cluster=devnet)
+The money sits in an account that belongs to you. You can take it back at any moment.
 
----
+**[Try to steal from it](https://tryoath.vercel.app).** That page hands you a real agent's private key and dares you to empty its purse.
 
-## Protocol v2.1 Stack
+## Try it with your own agent
 
-Oath ships as a complete 6-part Solana ecosystem stack:
+```
+claude mcp add oath -- npx -y https://github.com/kushwahaamar-dev/oath/releases/latest/download/oath-mcp.tgz --practice
+```
 
-| Package | Path | What it provides |
-|---|---|---|
-| **Anchor Program** | `programs/oath/` | 15 instructions, 5 PDAs (`Oath`, `ProtocolConfig`, `AgentProfile`, `DelegationLink`, `ActionReceipt`), 30 localnet tests |
-| **TypeScript SDK** | `packages/sdk/` (`@oath-protocol/sdk`) | `OathClient`, `DomainMerkleTree`, `withOathGuard`, Vercel AI / Function-Calling / HTTP Fetch adapters, x402 verifier, `OATH_TEMPLATES` |
-| **Developer CLI** | `packages/cli/` (`@oath-protocol/cli`) | `oath inspect`, `list`, `verify`, `merkle`, `pda`, `templates` against devnet/mainnet/localnet |
-| **MCP Server** | `packages/mcp/` (`@oath-protocol/mcp`) | JSON-RPC 2.0 stdio MCP server exposing 6 Solana Oath tools to Claude Desktop, Cursor, and any MCP client |
-| **Keeper Daemon** | `packages/keeper/` (`@oath-protocol/keeper`) | Permissionless Solana bot settling expired oaths (`expire_oath`) and executing `cascade_revoke_delegated` |
-| **Web Platform** | `web/` | Halo Monolith 3D UI, Phantom signing, full oath lifecycle controls, x402 on-chain gate, `/docs` + live Devnet Scope Playground |
+This gives Claude Code (or any other MCP client) a purse with $20 of pretend money. Everything runs inside that one process: a private chain, the real compiled program and a small shop. You need no wallet and no account.
 
----
+Ask it to buy the poem. Then ask it to send what is left to itself.
 
-## Measured Compute Units (Agave 4.2.2, `platform-tools v1.52`)
+When you want the same on a public chain, the [command line tool](packages/cli) opens an oath and prints the settings for your agent:
 
-Captured directly from localnet SBF execution logs across the 30-test Anchor suite:
+```
+npx -y https://github.com/kushwahaamar-dev/oath/releases/latest/download/oath-cli.tgz new --pay <address> --budget 20 --each 5 --days 7 --test-dollars
+```
 
-| Instruction | Measured CU range | Role |
-|---|---|---|
-| `record_action` | 3,894 – 5,058 CU | Hot-path on-chain scope + cap gate |
-| `record_action_with_domain` | 5,196 – 5,227 CU | Hot-path gate + SHA-256 Merkle domain proof |
-| `record_action_with_receipt` | 10,967 – 12,041 CU | Gate + Merkle proof + immutable `ActionReceipt` PDA |
-| `extend_oath` | 3,829 – 4,179 CU | User-signed expiry, cap, or recipient extension |
-| `close_oath` | 4,627 – 5,669 CU | Rent reclamation on terminal oaths |
-| `revoke_oath` | 8,553 CU | User instant cryptographic kill-switch |
-| `fulfill_oath` | 8,509 – 11,843 CU | Happy-path close + atomic `AgentProfile` update |
-| `slash` | 7,772 – 11,661 CU | Ed25519 sysvar oracle verification + vault drain |
-| `cascade_revoke_delegated` | 10,148 – 11,998 CU | Permissionless cascading revocation of sub-oath |
-| `expire_oath` | 12,429 CU | Permissionless expiry settlement + keeper fee |
-| `create_oath` | 12,636 – 25,541 CU | Oath PDA init + SOL stake transfer into vault PDA |
-| `delegate_oath` | 23,145 – 33,816 CU | Recursive sub-oath + strict subset check + `DelegationLink` |
+## How it works
 
----
+```
+   you ──── sign the terms ────► oath ◄──── signs too, puts up a stake ──── agent
+    │                             │                                          │
+    │ own it, and approve         │ checks                                   │ asks
+    ▼ the oath to spend           ▼                                          ▼
+  purse ─────────────────────── pay ──────────────────────────────────►  a shop
+```
 
-## Quickstart
+Before any money moves, the program checks that
 
-Prereqs: Node >= 20, Anchor 0.31.1, Agave/Solana CLI.
+- the agent signed, and the oath has neither ended nor expired,
+- the receiver is on your list,
+- the amount fits the limit per payment and what is left of the total,
+- the website is on your list, if you gave one,
+- every oath above this one still stands, if the agent was hired by another agent.
 
-```bash
-git clone https://github.com/kushwahaamar-dev/oath.git
-cd oath
+An agent can hire others when you allow it, each with a narrower oath and a budget cut out of its own. End yours and all of them stop in the same moment.
 
-# 1. Solana Anchor program (30 integration tests on localnet)
+Websites that charge through [x402](https://www.x402.org) can be paid the same way. The official x402 library accepts these payments once the shop turns on its smart wallet setting.
+
+[How Oath works](docs/how-it-works.md) has the rest: every instruction, the stake, rulings, and what it all costs.
+
+## What it won't do
+
+It won't make an agent wise. If a shop is on your list, a tricked agent can still buy the wrong thing there. It only guards the purse, so passwords and files need their own protection. And the program can't see which website the agent is really talking to; the list of receivers is what protects you.
+
+[The threat model](docs/threat-model.md) says who we expect to attack, what the program promises and what you have to trust.
+
+## How we know
+
+- Four AI agents were told to break it, one each for the money, the stake, the hiring and the client. What they found is either fixed and tested, or written down in the threat model.
+- One test plays random sequences of everything people can do, and compares every balance with a separate model of the rules.
+- Another asks the program and the SDK about 2,500 random payments and requires the same answer from both.
+- We replayed the attack payments in [AgentDojo's](evals/agentdojo) banking tasks, a public benchmark of attacks on AI agents. None of the 54 was paid. Four of the six honest payments did when the list came from the user's request alone, and all six once the user had named every receiver.
+
+## What is in here
+
+|                                        |                                                                         |
+| -------------------------------------- | ----------------------------------------------------------------------- |
+| [`programs/oath`](programs/oath)       | The Solana program, in Rust with Anchor                                 |
+| [`packages/mcp`](packages/mcp)         | The MCP server that gives an agent its purse                            |
+| [`packages/cli`](packages/cli)         | `oath`, the command line tool for the person who owns the money         |
+| [`packages/sdk`](packages/sdk)         | The TypeScript client                                                   |
+| [`packages/sandbox`](packages/sandbox) | A private chain in memory with the real program, for tests and practice |
+| [`web`](web)                           | The website                                                             |
+
+## Work on it
+
+You need Node 22 or newer. Everything except changing the program works without Rust, because the compiled program is in the repository.
+
+```
 npm install
-anchor build --no-idl -- --tools-version v1.52
-anchor test --skip-build
-
-# 2. TypeScript SDK (@oath-protocol/sdk)
-cd packages/sdk && npm install && npm test && npm run typecheck && npm run build
-
-# 3. Developer CLI (@oath-protocol/cli)
-cd ../cli && npm install && npm test && npm run build
-node dist/bin.js list --limit 5
-
-# 4. MCP Server (@oath-protocol/mcp)
-cd ../mcp && npm install && npm test && npm run build
-
-# 5. Permissionless Keeper (@oath-protocol/keeper)
-cd ../keeper && npm install && npm test && npm run build
-node dist/bin.js --dry-run
-
-# 6. Next.js Web App
-cd ../../web && cp ../.env.example .env.local
-npm install && npm test && npm run typecheck && npm run lint && npm run build
-npm run dev
+npm test
 ```
 
----
+To change the program you also need Rust, Anchor 0.31.1 and the Solana tools. `npm run program:build` compiles it and refreshes the interface the SDK uses.
 
-## Connect Oath to any MCP Client (`@oath-protocol/mcp`)
+## Status
 
-```json
-{
-  "mcpServers": {
-    "oath": {
-      "command": "node",
-      "args": ["/path/to/oath/packages/mcp/dist/bin.js"],
-      "env": {
-        "SOLANA_RPC_URL": "https://api.devnet.solana.com"
-      }
-    }
-  }
-}
-```
+Oath runs on Solana's devnet, with pretend money, at [`2Uvqbnt6kiaB7Y3AHhtS2FLWRFrJweRebtErSQE2kPmy`](https://explorer.solana.com/address/2Uvqbnt6kiaB7Y3AHhtS2FLWRFrJweRebtErSQE2kPmy?cluster=devnet). No outside auditor has looked at it. Please don't put real money behind it.
 
-## Guard any AI agent tool in 10 lines (`@oath-protocol/sdk`)
-
-```ts
-import { Connection, PublicKey } from "@solana/web3.js";
-import { OathClient, DomainMerkleTree, withOathGuard } from "@oath-protocol/sdk";
-
-const client = new OathClient({
-  connection: new Connection("https://api.devnet.solana.com", "confirmed"),
-});
-const tree = new DomainMerkleTree(["api.jup.ag", "x402.oath.fi"]);
-
-const guardedTool = withOathGuard({
-  transport: client.asGuardTransport(agentKeypair),
-  oathPda: new PublicKey(OATH_PDA),
-  extractIntent: (req: { recipient: string; amountMicro: bigint }) => ({
-    actionType: "Payment",
-    recipient: req.recipient,
-    amount: req.amountMicro,
-    domain: "api.jup.ag",
-    merkleProof: tree.getProof("api.jup.ag"),
-  }),
-  toolFn: async (req, onChainTx) => executeDownstreamCall(req, onChainTx),
-});
-```
-
----
-
-## License
-
-MIT — see [`LICENSE`](./LICENSE).
+Found a hole? [SECURITY.md](SECURITY.md) says where to write. MIT licensed.
