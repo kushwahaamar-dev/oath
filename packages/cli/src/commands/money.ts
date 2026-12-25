@@ -69,6 +69,17 @@ export async function add(session: Session, parsed: Parsed): Promise<Result> {
       "This oath has no purse any more. Start a new oath with oath new.",
     );
   }
+  const held = await session.connection
+    .getTokenAccountBalance(
+      getAssociatedTokenAddressSync(purse.mint, owner.publicKey),
+    )
+    .then((r) => BigInt(r.value.amount))
+    .catch(() => 0n);
+  if (held < amount) {
+    throw new UsageError(
+      `Your wallet holds ${formatUsdc(held)} of this money, less than the ${formatUsdc(amount)} to add.`,
+    );
+  }
   const signature = await session.client.send(
     await session.client.buildFundPurseIxs({
       user: owner.publicKey,

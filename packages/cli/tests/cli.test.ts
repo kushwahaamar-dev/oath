@@ -267,8 +267,10 @@ describe("oath add and raise", () => {
   it("refuses to add more than the wallet holds", async () => {
     const opened = await open();
     const result = await oath(["add", opened.oath, "5"]);
-    expect(result.code).toBe(1);
-    expect(result.err.split("\n")).toHaveLength(1);
+    expect(result).toMatchObject({
+      code: 1,
+      err: "Your wallet holds $0.00 of this money, less than the $5.00 to add.",
+    });
   });
 
   it("raises the limits and the end date", async () => {
