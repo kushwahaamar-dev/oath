@@ -14,7 +14,6 @@ interface Props {
   disabled?: boolean;
   signing?: boolean;
   onApprove: () => void;
-  onReject?: () => void;
 }
 
 export function OathProposalCard({
@@ -22,7 +21,6 @@ export function OathProposalCard({
   disabled,
   signing,
   onApprove,
-  onReject,
 }: Props): JSX.Element {
   const audioRef = React.useRef<HTMLAudioElement | null>(null);
   const [isPlaying, setIsPlaying] = React.useState(false);
@@ -56,7 +54,6 @@ export function OathProposalCard({
       transition={{ type: "spring", damping: 24, stiffness: 220 }}
       className="chamber-surface relative overflow-hidden rounded-[28px] border border-white/10"
     >
-      {/* Kicker strip */}
       <div className="flex items-center justify-between gap-3 border-b border-white/10 px-6 py-4">
         <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.28em] text-muted-foreground">
           <ShieldCheck className="h-3.5 w-3.5" />
@@ -67,7 +64,6 @@ export function OathProposalCard({
         </div>
       </div>
 
-      {/* Hero — the purpose as an editorial statement */}
       <header className="px-6 pt-8">
         <div className="mb-5 font-mono text-[10px] uppercase tracking-[0.32em] text-muted-foreground">
           I, the agent, swear to
@@ -82,7 +78,6 @@ export function OathProposalCard({
         ) : null}
       </header>
 
-      {/* Metadata rail — tight mono grid */}
       <section className="mt-8 grid grid-cols-2 divide-x divide-y divide-white/5 border-y border-white/10 md:grid-cols-4 md:divide-y-0">
         <Cell
           label="Stake"
@@ -110,7 +105,6 @@ export function OathProposalCard({
         />
       </section>
 
-      {/* Scope */}
       <section className="space-y-5 px-6 py-6">
         <div>
           <div className="mb-2 font-mono text-[10px] uppercase tracking-[0.28em] text-muted-foreground">
@@ -145,7 +139,6 @@ export function OathProposalCard({
         </div>
       </section>
 
-      {/* Signature line — the sign moment */}
       <footer className="border-t border-white/10 bg-black/40 px-6 py-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <button
@@ -170,11 +163,6 @@ export function OathProposalCard({
           </button>
 
           <div className="flex items-center gap-2">
-            {onReject ? (
-              <Button variant="ghost" onClick={onReject} disabled={disabled}>
-                Reject
-              </Button>
-            ) : null}
             <Button
               variant="default"
               size="lg"

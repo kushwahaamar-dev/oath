@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion";
 
-import { explorerTx } from "@/components/action-timeline";
+import { explorerTx } from "@/lib/explorer";
 import { Badge } from "@/components/ui/badge";
 import type { PlanResponse } from "@/lib/client/api";
 import { shortPubkey } from "@/lib/utils";

@@ -36,7 +36,6 @@ export async function POST(req: Request): Promise<Response> {
     }
     const result = await executeOath({
       oath: view,
-      userRequest: parsed.data.user_request,
       injectedInstruction: parsed.data.injected_instruction,
       allowedDomains: parsed.data.allowed_domains,
     });

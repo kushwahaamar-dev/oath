@@ -5,9 +5,6 @@ export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
 }
 
-/** SOL ↔ lamports (we never do arithmetic in floats). */
-export const LAMPORTS_PER_SOL = 1_000_000_000n;
-
 export function solToLamports(sol: number): bigint {
   return BigInt(Math.round(sol * 1e9));
 }

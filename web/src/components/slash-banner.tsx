@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertTriangle, ExternalLink } from "lucide-react";
 
-import { explorerTx } from "@/components/action-timeline";
+import { explorerTx } from "@/lib/explorer";
 import { shortPubkey } from "@/lib/utils";
 
 export function SlashBanner({

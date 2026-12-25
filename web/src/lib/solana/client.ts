@@ -7,7 +7,6 @@ import {
   VersionedTransaction,
   type Commitment,
 } from "@solana/web3.js";
-import nacl from "tweetnacl";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -90,7 +89,3 @@ export function getOathProgram(payer?: Keypair): Program<OathProgram> {
   });
   return new Program<OathProgram>(OATH_IDL, provider);
 }
-
-// Keep nacl referenced so tests that extend auth flows pull it in without
-// a fresh install cycle.
-void nacl;

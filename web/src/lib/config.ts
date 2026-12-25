@@ -36,7 +36,6 @@ const rawEnv = {
   GEMINI_MODEL: cleanPlaceholder(process.env.GEMINI_MODEL),
   ELEVENLABS_API_KEY: cleanPlaceholder(process.env.ELEVENLABS_API_KEY),
   ELEVENLABS_VOICE_ID: cleanPlaceholder(process.env.ELEVENLABS_VOICE_ID),
-  X402_FACILITATOR_URL: cleanPlaceholder(process.env.X402_FACILITATOR_URL),
   NODE_ENV: cleanPlaceholder(process.env.NODE_ENV),
 };
 
@@ -58,10 +57,6 @@ const Schema = z.object({
   GEMINI_MODEL: z.string().default("gemini-2.5-flash"),
   ELEVENLABS_API_KEY: z.string().optional(),
   ELEVENLABS_VOICE_ID: z.string().default("JBFqnCBsd6RMkjVDRZzb"),
-  X402_FACILITATOR_URL: z
-    .string()
-    .url()
-    .default("https://x402.coinbase.com"),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
 });
 

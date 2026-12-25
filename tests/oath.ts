@@ -13,7 +13,6 @@ import { expect } from "chai";
 import { createHash } from "crypto";
 import * as fs from "fs";
 import * as crypto from "crypto";
-import * as nacl from "tweetnacl";
 
 import { Oath } from "../target/types/oath";
 
@@ -140,7 +139,6 @@ function buildOracleAttestationIx(
   });
 }
 
-/** Extract Anchor error code from a thrown RPC error. */
 function errorCodeOf(err: unknown): string | undefined {
   const e = err as any;
   return e?.error?.errorCode?.code;
@@ -160,7 +158,6 @@ describe("oath program", () => {
   /** Monotonic oath id so each test uses a fresh PDA. */
   let nextOathId = 1;
 
-  /** Fund an account with SOL from the deployer. */
   async function fund(to: PublicKey, sol: number) {
     const tx = new Transaction().add(
       SystemProgram.transfer({
@@ -172,7 +169,6 @@ describe("oath program", () => {
     await provider.sendAndConfirm(tx, [deployer]);
   }
 
-  /** Sane defaults a happy-path oath can use. */
   function makeArgs(overrides: Partial<CreateOathArgsLike> = {}): CreateOathArgsLike {
     const now = Math.floor(Date.now() / 1000);
     return {
@@ -190,7 +186,6 @@ describe("oath program", () => {
     };
   }
 
-  /** Build args with a custom allowed recipient (the common case). */
   function argsWithRecipient(
     recipient: PublicKey,
     overrides: Partial<CreateOathArgsLike> = {},
@@ -226,8 +221,6 @@ describe("oath program", () => {
   }
 
   before(async () => {
-    // Fund user/agent/attacker from the provider wallet (which is the
-    // localnet faucet). Each gets enough SOL to cover stakes + fees.
     for (const kp of [user, agent, attacker]) {
       await fund(kp.publicKey, 25);
     }
@@ -1453,7 +1446,3 @@ describe("oath program", () => {
     expect(prof.totalStakeLamports.toNumber()).to.equal(0.1 * LAMPORTS_PER_SOL);
   });
 });
-// tweetnacl is imported so we can extend tests with additional
-// cryptographic assertions; currently used only for type-checking
-// that secretKey lengths match nacl's expectations.
-void nacl;
