@@ -10,6 +10,7 @@
 import { createShop } from "@oath-protocol/sandbox";
 import {
   createOathFetch,
+  DEFAULT_PROGRAM_ID,
   errorCodeIn,
   OathClient,
   oathTerms,
@@ -351,7 +352,7 @@ if (values.out) {
 
 \`scripts/prove.ts\` did each of these once on Solana's public test network on ${new Date().toISOString().slice(0, 10)}. The refused ones were sent on purpose, so that the chain itself shows the refusal.
 
-The program there is the one in this repository. \`solana program dump -u devnet ${client.program.programId.toBase58()} oath.so\` gives the bytes of \`packages/sandbox/program/oath.so\`, followed by zeros.
+The program there is the one in this repository. \`solana program dump -u devnet ${DEFAULT_PROGRAM_ID.toBase58()} oath.so\` gives the bytes of \`packages/sandbox/program/oath.so\`, followed by zeros.
 
 | What happened | Result | Transaction |
 |---|---|---|
