@@ -132,6 +132,7 @@ export type Oath = {
         },
         {
           "name": "stakeVault",
+          "writable": true,
           "pda": {
             "seeds": [
               {
@@ -150,6 +151,10 @@ export type Oath = {
               }
             ]
           }
+        },
+        {
+          "name": "systemProgram",
+          "address": "11111111111111111111111111111111"
         }
       ],
       "args": []
@@ -232,6 +237,28 @@ export type Oath = {
           }
         },
         {
+          "name": "config",
+          "docs": [
+            "CHECK: the config PDA, always passed so pause and minimum stake cannot",
+            "be skipped; read with `load_if_initialized`."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
           "name": "agentProfile",
           "writable": true,
           "optional": true
@@ -285,14 +312,16 @@ export type Oath = {
           "signer": true
         },
         {
-          "name": "parentOath"
+          "name": "parentOath",
+          "writable": true
         },
         {
           "name": "parentDelegation",
           "docs": [
-            "Optional delegation link of the parent oath, used to enforce max delegation depth."
+            "CHECK: the parent's delegation link PDA, always passed so the depth",
+            "limit cannot be skipped. It is uninitialized when the parent is a root",
+            "oath; read with `load_if_initialized`."
           ],
-          "optional": true,
           "pda": {
             "seeds": [
               {
@@ -313,6 +342,27 @@ export type Oath = {
               {
                 "kind": "account",
                 "path": "parentOath"
+              }
+            ]
+          }
+        },
+        {
+          "name": "config",
+          "docs": [
+            "CHECK: the config PDA, read with `load_if_initialized`."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
               }
             ]
           }
@@ -1001,7 +1051,10 @@ export type Oath = {
         },
         {
           "name": "config",
-          "optional": true,
+          "docs": [
+            "CHECK: the config PDA, always passed so a rotated oracle cannot be",
+            "bypassed; read with `load_if_initialized`."
+          ],
           "pda": {
             "seeds": [
               {

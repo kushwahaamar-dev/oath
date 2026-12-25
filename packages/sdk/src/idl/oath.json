@@ -126,6 +126,7 @@
         },
         {
           "name": "stake_vault",
+          "writable": true,
           "pda": {
             "seeds": [
               {
@@ -144,6 +145,10 @@
               }
             ]
           }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
         }
       ],
       "args": []
@@ -226,6 +231,28 @@
           }
         },
         {
+          "name": "config",
+          "docs": [
+            "CHECK: the config PDA, always passed so pause and minimum stake cannot",
+            "be skipped; read with `load_if_initialized`."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
           "name": "agent_profile",
           "writable": true,
           "optional": true
@@ -279,14 +306,16 @@
           "signer": true
         },
         {
-          "name": "parent_oath"
+          "name": "parent_oath",
+          "writable": true
         },
         {
           "name": "parent_delegation",
           "docs": [
-            "Optional delegation link of the parent oath, used to enforce max delegation depth."
+            "CHECK: the parent's delegation link PDA, always passed so the depth",
+            "limit cannot be skipped. It is uninitialized when the parent is a root",
+            "oath; read with `load_if_initialized`."
           ],
-          "optional": true,
           "pda": {
             "seeds": [
               {
@@ -307,6 +336,27 @@
               {
                 "kind": "account",
                 "path": "parent_oath"
+              }
+            ]
+          }
+        },
+        {
+          "name": "config",
+          "docs": [
+            "CHECK: the config PDA, read with `load_if_initialized`."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
               }
             ]
           }
@@ -995,7 +1045,10 @@
         },
         {
           "name": "config",
-          "optional": true,
+          "docs": [
+            "CHECK: the config PDA, always passed so a rotated oracle cannot be",
+            "bypassed; read with `load_if_initialized`."
+          ],
           "pda": {
             "seeds": [
               {
