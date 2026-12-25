@@ -4,8 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# Newer platform tools produce a binary that crashes in the in-memory VM.
-anchor build --no-idl -- --tools-version v1.52
+# Solana only accepts new programs in the SBPF v3 format (SIMD-0500).
+anchor build --no-idl -- --tools-version v1.54 --arch v3
 mkdir -p target/idl target/types
 anchor idl build -o target/idl/oath.json -t target/types/oath.ts
 

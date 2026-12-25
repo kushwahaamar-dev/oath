@@ -104,7 +104,7 @@ pub fn handler(ctx: Context<Slash>, args: SlashArgs) -> Result<()> {
 
     // If the agent's address cannot take the rest, it goes to the user too, so
     // an agent cannot make a ruling fail. For an empty wallet that is any rest
-    // under 890,880 lamports, which the vault could not keep either.
+    // smaller than its rent, which the vault could not keep either.
     let rest = staked - args.amount;
     let returned = if vault::can_receive(&ctx.accounts.agent, rest)? {
         rest

@@ -2,6 +2,7 @@
   "name": "oath-protocol",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "description": "Spending limits an AI agent cannot get around.",
   "license": "MIT",
   "scripts": {
