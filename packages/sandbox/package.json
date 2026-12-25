@@ -10,6 +10,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./shop": {
+      "types": "./dist/shop.d.ts",
+      "import": "./dist/shop.js"
     }
   },
   "license": "MIT",

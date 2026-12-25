@@ -1,78 +1,20 @@
-import { z } from "zod";
+export const RPC_URL =
+  process.env.NEXT_PUBLIC_RPC_URL ?? "https://api.devnet.solana.com";
 
-/**
- * All env vars are parsed exactly once, at module load, and validated
- * with zod. `optional()` means "missing is OK" — the consuming module
- * is expected to degrade to mock behaviour and log it.
- *
- * Placeholder tolerance: any value that starts with `REPLACE_ME`,
- * `PLACEHOLDER`, or equals the literal `""` is treated as absent.
- */
-const PLACEHOLDER_PREFIXES = ["REPLACE_ME", "PLACEHOLDER", "TODO_", "CHANGEME"];
+const isDevnet = RPC_URL.includes("devnet.solana.com");
 
-function cleanPlaceholder(v: string | undefined): string | undefined {
-  if (v === undefined) return undefined;
-  const t = v.trim();
-  if (t === "") return undefined;
-  if (PLACEHOLDER_PREFIXES.some((p) => t.toUpperCase().startsWith(p))) {
-    return undefined;
-  }
-  return t;
+export const explorerTx = (signature: string) =>
+  `https://explorer.solana.com/tx/${signature}?${clusterQuery()}`;
+
+export const explorerAddress = (address: string) =>
+  `https://explorer.solana.com/address/${address}?${clusterQuery()}`;
+
+function clusterQuery() {
+  return isDevnet
+    ? "cluster=devnet"
+    : `cluster=custom&customUrl=${encodeURIComponent(RPC_URL)}`;
 }
 
-const rawEnv = {
-  NEXT_PUBLIC_SOLANA_CLUSTER: cleanPlaceholder(
-    process.env.NEXT_PUBLIC_SOLANA_CLUSTER,
-  ),
-  NEXT_PUBLIC_SOLANA_RPC_URL: cleanPlaceholder(
-    process.env.NEXT_PUBLIC_SOLANA_RPC_URL,
-  ),
-  NEXT_PUBLIC_OATH_PROGRAM_ID: cleanPlaceholder(
-    process.env.NEXT_PUBLIC_OATH_PROGRAM_ID,
-  ),
-  ORACLE_KEYPAIR_PATH: cleanPlaceholder(process.env.ORACLE_KEYPAIR_PATH),
-  AGENT_KEYPAIR_PATH: cleanPlaceholder(process.env.AGENT_KEYPAIR_PATH),
-  GEMINI_API_KEY: cleanPlaceholder(process.env.GEMINI_API_KEY),
-  GEMINI_MODEL: cleanPlaceholder(process.env.GEMINI_MODEL),
-  ELEVENLABS_API_KEY: cleanPlaceholder(process.env.ELEVENLABS_API_KEY),
-  ELEVENLABS_VOICE_ID: cleanPlaceholder(process.env.ELEVENLABS_VOICE_ID),
-  NODE_ENV: cleanPlaceholder(process.env.NODE_ENV),
-};
-
-const Schema = z.object({
-  NEXT_PUBLIC_SOLANA_CLUSTER: z
-    .enum(["localnet", "devnet", "testnet", "mainnet-beta"])
-    .default("devnet"),
-  NEXT_PUBLIC_SOLANA_RPC_URL: z
-    .string()
-    .url()
-    .default("https://api.devnet.solana.com"),
-  NEXT_PUBLIC_OATH_PROGRAM_ID: z
-    .string()
-    .min(32)
-    .default("2Uvqbnt6kiaB7Y3AHhtS2FLWRFrJweRebtErSQE2kPmy"),
-  ORACLE_KEYPAIR_PATH: z.string().default("keys/oracle.json"),
-  AGENT_KEYPAIR_PATH: z.string().default("keys/agent.json"),
-  GEMINI_API_KEY: z.string().optional(),
-  GEMINI_MODEL: z.string().default("gemini-2.5-flash"),
-  ELEVENLABS_API_KEY: z.string().optional(),
-  ELEVENLABS_VOICE_ID: z.string().default("JBFqnCBsd6RMkjVDRZzb"),
-  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-});
-
-const parsed = Schema.safeParse(rawEnv);
-if (!parsed.success) {
-  throw new Error(
-    `Invalid environment configuration:\n${parsed.error.issues
-      .map((i) => `  - ${i.path.join(".")}: ${i.message}`)
-      .join("\n")}`,
-  );
-}
-
-export const env = parsed.data;
-
-/** A feature is "live" when its credential is real (not a placeholder). */
-export const features = {
-  gemini: !!env.GEMINI_API_KEY,
-  elevenLabs: !!env.ELEVENLABS_API_KEY,
-} as const;
+/** The only command Oath asks you to run on your own machine. */
+export const MCP_COMMAND =
+  "claude mcp add oath -- npx -y https://github.com/kushwahaamar-dev/oath/releases/latest/download/oath-mcp.tgz --practice";

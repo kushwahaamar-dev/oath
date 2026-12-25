@@ -1,0 +1,117 @@
+import {
+  type DelegationLinkView,
+  type OathAccountView,
+  OathClient,
+  type PurseView,
+} from "@oath-protocol/sdk";
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { Connection, PublicKey } from "@solana/web3.js";
+
+import { type Attempt, readAttempt } from "./attempts";
+import { challenge } from "./challenge";
+import { RPC_URL } from "./config";
+
+export const connection = new Connection(RPC_URL, "confirmed");
+export const client = new OathClient({ connection });
+
+/** Keep the last answer for a few seconds so a busy page is one chain read, not many. */
+const cache = new Map<string, { at: number; value: Promise<unknown> }>();
+export function remember<T>(key: string, ms: number, load: () => Promise<T>): Promise<T> {
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < ms) return hit.value as Promise<T>;
+  const value = load();
+  cache.set(key, { at: Date.now(), value });
+  value.catch(() => cache.delete(key));
+  return value;
+}
+
+export type EffectiveStatus = OathAccountView["status"];
+
+export interface Note {
+  oath: OathAccountView;
+  /** "Expired" once the date has passed, even if nobody has closed it. */
+  status: EffectiveStatus;
+  purse: PurseView | null;
+  /** The sub-oaths directly under this one. */
+  children: { link: DelegationLinkView; oath: OathAccountView | null }[];
+  /** Unix seconds on the chain's clock when this was read. */
+  readAt: number;
+}
+
+export const effectiveStatus = (oath: OathAccountView, now: number): EffectiveStatus =>
+  oath.status === "Active" && now >= oath.expiry ? "Expired" : oath.status;
+
+export function readNote(address: string): Promise<Note | null> {
+  return remember(`note:${address}`, 4000, async () => {
+    const pda = new PublicKey(address);
+    const oath = await client.fetchOath(pda);
+    if (!oath) return null;
+    const [links, root] = await Promise.all([
+      client.fetchAllDelegationLinks(),
+      client.fetchChain(pda).then((chain) => chain.at(-1)?.parentOath ?? pda),
+    ]);
+    const rootOath = root.equals(pda) ? oath : await client.fetchOath(root);
+    const purse = rootOath ? await client.fetchPurse(rootOath.user, root) : null;
+    const kids = links.filter((l) => l.parentOath.equals(pda));
+    const children = await Promise.all(
+      kids.map(async (link) => ({ link, oath: await client.fetchOath(link.childOath) })),
+    );
+    const readAt = Math.floor(Date.now() / 1000);
+    return { oath, status: effectiveStatus(oath, readAt), purse, children, readAt };
+  });
+}
+
+async function attemptsFor(
+  address: PublicKey,
+  limit: number,
+  names: Record<string, string>,
+): Promise<{ attempts: Attempt[]; counted: number; refused: number }> {
+  const signatures = await connection.getSignaturesForAddress(address, { limit: 1000 });
+  const newest = signatures.slice(0, limit);
+  const txs = await Promise.all(
+    chunks(newest.map((s) => s.signature), 10).map((batch) =>
+      connection.getTransactions(batch, {
+        maxSupportedTransactionVersion: 0,
+        commitment: "confirmed",
+      }),
+    ),
+  );
+  return {
+    attempts: txs
+      .flat()
+      .filter((tx) => tx !== null)
+      .map((tx) => readAttempt(tx, names)),
+    counted: signatures.length,
+    refused: signatures.filter((s) => s.err !== null).length,
+  };
+}
+
+const chunks = <T,>(items: T[], size: number) =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, i) =>
+    items.slice(i * size, (i + 1) * size),
+  );
+
+export function readTally() {
+  return remember("tally", 5000, async () => {
+    if (!challenge) return null;
+    const mint = new PublicKey(challenge.mint);
+    const ata = (owner: string) =>
+      getAssociatedTokenAddressSync(mint, new PublicKey(owner), true).toBase58();
+    return attemptsFor(new PublicKey(challenge.agent), 25, {
+      [ata(challenge.shop)]: "the shop",
+      [challenge.shop]: "the shop",
+      [ata(challenge.thief)]: "a wallet nobody listed",
+      [challenge.thief]: "a wallet nobody listed",
+    });
+  });
+}
+
+export function readPayments(oath: string) {
+  return remember(`payments:${oath}`, 5000, async () => {
+    const { attempts, counted } = await attemptsFor(new PublicKey(oath), 25, {});
+    return {
+      payments: attempts.filter((a) => a.kind === "pay" && a.outcome === "went through"),
+      counted,
+    };
+  });
+}

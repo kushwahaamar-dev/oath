@@ -20,7 +20,8 @@ export interface ShopOptions {
   signer: FacilitatorSvmSigner;
   network: Network;
   payTo: PublicKey;
-  mint: PublicKey;
+  /** The token to be paid in. Give several to accept any of them. */
+  mint: PublicKey | readonly PublicKey[];
   /** Price in the token's smallest unit. */
   price: bigint;
   description: string;
@@ -73,12 +74,12 @@ export function createShop(
       getSupported: async () => facilitator.getSupported() as never,
     }).register(shop.network, new ExactServer()),
     {
-      accepts: {
+      accepts: [shop.mint].flat().map((mint) => ({
         scheme: "exact",
         network: shop.network,
         payTo: shop.payTo.toBase58(),
-        price: { asset: shop.mint.toBase58(), amount: shop.price.toString() },
-      },
+        price: { asset: mint.toBase58(), amount: shop.price.toString() },
+      })),
       description: shop.description,
       mimeType: "application/json",
     },
