@@ -95,12 +95,6 @@ pub enum OathError {
     #[msg("Keeper fee exceeds protocol maximum.")]
     KeeperFeeTooHigh,
 
-    #[msg("Parent oath is still active and unexpired; cascade revocation not permitted.")]
-    ParentOathStillActive,
-
-    #[msg("Delegation link does not match the provided parent and child oaths.")]
-    InvalidDelegationLink,
-
     #[msg("Receipt sequence number does not match oath.action_count + 1.")]
     InvalidReceiptSequence,
 
@@ -110,15 +104,10 @@ pub enum OathError {
     #[msg("A delegated oath cannot be extended; its limits come from its parent.")]
     DelegatedOath,
 
-    #[msg(
-        "An oath can only be closed after its expiry, and a delegated oath must be settled first."
-    )]
-    OathStillReferenced,
-
     #[msg("Only the program's upgrade authority can initialize the config.")]
     NotUpgradeAuthority,
 
-    #[msg("The accounts passed do not form a delegation chain above this oath.")]
+    #[msg("Pass every oath above this one: its parent, then that oath's parent, up to the root.")]
     BrokenDelegationChain,
 
     #[msg("The purse must be a token account owned by the user who signed the root oath.")]
@@ -135,4 +124,16 @@ pub enum OathError {
 
     #[msg("The delegated oath is still active, so its budget cannot be settled yet.")]
     DelegationStillActive,
+
+    #[msg("The judge's time to rule on this oath is over.")]
+    ClaimWindowClosed,
+
+    #[msg("An oath can last at most 366 days from now.")]
+    ExpiryTooFar,
+
+    #[msg("An oath's id must be the current time in milliseconds.")]
+    IdNotCurrent,
+
+    #[msg("Too early. An oath can be closed about an hour after it was made.")]
+    TooSoonToClose,
 }

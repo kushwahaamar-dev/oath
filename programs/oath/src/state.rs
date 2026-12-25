@@ -1,8 +1,8 @@
 use anchor_lang::prelude::*;
 
 use crate::constants::{
-    MAX_AGENT_NAME_LEN, MAX_ALLOWED_ACTION_TYPES, MAX_ALLOWED_RECIPIENTS, MAX_METADATA_URI_LEN,
-    MAX_PURPOSE_URI_LEN,
+    ID_WINDOW_SECS, MAX_AGENT_NAME_LEN, MAX_ALLOWED_ACTION_TYPES, MAX_ALLOWED_RECIPIENTS,
+    MAX_METADATA_URI_LEN, MAX_PURPOSE_URI_LEN, MIN_STAKE_PER_KEEPER_FEE,
 };
 use crate::errors::OathError;
 
@@ -35,7 +35,8 @@ pub enum OathStatus {
 /// A signed, scoped, time-bound, stake-backed commitment by an agent.
 ///
 /// PDA seeds: ["oath", user_pubkey, agent_pubkey, oath_id (u64 LE)].
-/// Layout is frozen for backward compatibility with deployed devnet accounts.
+/// Fields are only ever added at the end. Older accounts end in unused zero
+/// bytes, so they read as if the new field were zero.
 #[account]
 #[derive(InitSpace)]
 pub struct Oath {
@@ -61,6 +62,15 @@ pub struct Oath {
     pub action_count: u32,
     pub bump: u8,
     pub vault_bump: u8,
+    /// What whoever settles this oath after expiry earns from the stake. Fixed
+    /// when both sides sign, so raising the fee later changes nothing here.
+    pub keeper_fee: u64,
+    /// The oath this one was carved out of, or zero if a user signed it.
+    pub parent: Pubkey,
+    /// How many oaths are above this one.
+    pub depth: u8,
+    /// How much of its unspent budget has gone back to its parent.
+    pub returned: u64,
 }
 
 impl Oath {
@@ -72,40 +82,54 @@ impl Oath {
         self.status != OathStatus::Active
     }
 
+    pub fn is_sub_oath(&self) -> bool {
+        self.parent != Pubkey::default()
+    }
+
+    pub fn id_is_current(oath_id: u64, now: i64) -> bool {
+        (oath_id / 1000).abs_diff(now as u64) <= ID_WINDOW_SECS
+    }
+
     pub fn remaining_budget(&self) -> u64 {
         self.spend_cap.saturating_sub(self.spent)
     }
 
-    /// Validate status, expiry, action type, recipient, value positivity, and caps.
-    /// Returns the updated cumulative `spent` value on success.
-    pub fn validate_action_scope(
-        &self,
-        now: i64,
-        action_type: ActionType,
-        recipient: Pubkey,
-        amount: u64,
-    ) -> Result<u64> {
+    /// Whether this oath, by itself, allows an action. Returns what it will
+    /// have spent afterwards.
+    pub fn check(&self, now: i64, action: &Action) -> Result<u64> {
         require!(self.status == OathStatus::Active, OathError::OathNotActive);
         require!(now < self.expiry, OathError::OathExpired);
-        if matches!(action_type, ActionType::Payment | ActionType::TokenTransfer) {
-            require!(amount > 0, OathError::ZeroAmount);
+        if matches!(action.kind, ActionType::Payment | ActionType::TokenTransfer) {
+            require!(action.amount > 0, OathError::ZeroAmount);
         }
         require!(
-            self.allowed_action_types.contains(&action_type),
+            self.allowed_action_types.contains(&action.kind),
             OathError::UnauthorizedActionType
         );
         require!(
-            self.allowed_recipients.contains(&recipient),
+            self.allowed_recipients.contains(&action.recipient),
             OathError::RecipientNotAllowed
         );
-        require!(amount <= self.per_tx_cap, OathError::PerTxCapExceeded);
-        let new_spent = self
+        require!(
+            action.amount <= self.per_tx_cap,
+            OathError::PerTxCapExceeded
+        );
+        let spent = self
             .spent
-            .checked_add(amount)
+            .checked_add(action.amount)
             .ok_or(OathError::MathOverflow)?;
-        require!(new_spent <= self.spend_cap, OathError::SpendCapExceeded);
-        Ok(new_spent)
+        require!(spent <= self.spend_cap, OathError::SpendCapExceeded);
+        Ok(spent)
     }
+}
+
+/// Something an agent wants to do.
+pub struct Action<'a> {
+    pub kind: ActionType,
+    pub recipient: Pubkey,
+    pub amount: u64,
+    pub domain: &'a str,
+    pub domain_proof: &'a [[u8; 32]],
 }
 
 /// Reads a program-owned PDA that the caller must always pass. An address that
@@ -124,11 +148,10 @@ pub fn load_if_initialized<T: AccountDeserialize>(info: &AccountInfo) -> Result<
     Ok(Some(T::try_deserialize(&mut &data[..])?))
 }
 
-/// Singleton protocol configuration PDA.
+/// The one settings account of this deployment. Its authority names the judge,
+/// sets the keeper fee and minimum stake for new oaths, and can pause them.
 ///
 /// PDA seeds: ["config"].
-/// Allows governance to rotate the slash oracle, tune keeper fees,
-/// enforce a minimum stake, or pause new oath creation.
 #[account]
 #[derive(InitSpace)]
 pub struct ProtocolConfig {
@@ -138,20 +161,33 @@ pub struct ProtocolConfig {
     pub min_stake_lamports: u64,
     pub paused: bool,
     pub bump: u8,
+    /// Part of every ruling, so one signed for this deployment is worth nothing
+    /// on another that has the same program address and the same judge.
+    pub initialized_at: i64,
 }
 
 impl ProtocolConfig {
-    pub fn check_new_stake(&self, stake_amount: u64) -> Result<()> {
-        require!(!self.paused, OathError::ProtocolPaused);
+    /// Checks a new oath against the settings, if there are any, and returns
+    /// the keeper fee it will carry.
+    pub fn accept_stake(config: &AccountInfo, stake_amount: u64) -> Result<u64> {
+        let Some(config) = load_if_initialized::<Self>(config)? else {
+            return Ok(0);
+        };
+        require!(!config.paused, OathError::ProtocolPaused);
         require!(
-            stake_amount >= self.min_stake_lamports,
+            stake_amount >= config.min_stake_lamports,
             OathError::StakeBelowMinimum
         );
-        Ok(())
+        Ok(config
+            .keeper_fee_lamports
+            .min(stake_amount / MIN_STAKE_PER_KEEPER_FEE))
     }
 }
 
-/// On-chain identity and O(1) reputation ledger for an AI agent.
+/// An agent's public name and how its oaths ended.
+///
+/// Nothing here proves an agent is good: one person can hold both keys of an
+/// oath and fulfill it. Only the bad counts cost something to get rid of.
 ///
 /// PDA seeds: ["agent", agent_pubkey].
 #[account]
@@ -193,22 +229,6 @@ pub fn update_profile(
 pub fn bump(counter: &mut u64, by: u64) -> Option<()> {
     *counter = counter.checked_add(by)?;
     Some(())
-}
-
-/// Cryptographic link between a parent oath and a delegated sub-oath.
-///
-/// PDA seeds: ["delegation", child_oath_pubkey].
-/// Guarantees strict scope narrowing across multi-agent delegation chains.
-#[account]
-#[derive(InitSpace)]
-pub struct DelegationLink {
-    pub parent_oath: Pubkey,
-    pub child_oath: Pubkey,
-    pub delegator: Pubkey,
-    pub sub_agent: Pubkey,
-    pub depth: u8,
-    pub created_at: i64,
-    pub bump: u8,
 }
 
 /// Immutable on-chain proof of a pre-committed agent action.

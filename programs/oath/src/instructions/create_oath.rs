@@ -2,14 +2,12 @@ use anchor_lang::prelude::*;
 use anchor_lang::system_program;
 
 use crate::constants::{
-    AGENT_SEED, CONFIG_SEED, MAX_ALLOWED_ACTION_TYPES, MAX_ALLOWED_RECIPIENTS, MAX_PURPOSE_URI_LEN,
-    OATH_SEED, VAULT_SEED,
+    AGENT_SEED, CONFIG_SEED, MAX_ALLOWED_ACTION_TYPES, MAX_ALLOWED_RECIPIENTS, MAX_OATH_SECS,
+    MAX_PURPOSE_URI_LEN, OATH_SEED, VAULT_SEED,
 };
 use crate::errors::OathError;
 use crate::events::OathCreated;
-use crate::state::{
-    bump, load_if_initialized, update_profile, ActionType, Oath, OathStatus, ProtocolConfig,
-};
+use crate::state::{bump, update_profile, ActionType, Oath, OathStatus, ProtocolConfig};
 
 /// Arguments for `create_oath`, packaged into a struct so instruction
 /// introspection (and the generated IDL) stays clean.
@@ -56,7 +54,12 @@ impl CreateOathArgs {
                 && !has_duplicates(&self.allowed_recipients),
             OathError::DuplicateAllowlistEntry
         );
+        require!(
+            Oath::id_is_current(self.oath_id, now),
+            OathError::IdNotCurrent
+        );
         require!(self.expiry > now, OathError::ExpiryInPast);
+        require!(self.expiry - now <= MAX_OATH_SECS, OathError::ExpiryTooFar);
         Ok(())
     }
 
@@ -66,8 +69,8 @@ impl CreateOathArgs {
         agent: Pubkey,
         stake_vault: Pubkey,
         now: i64,
-        bump: u8,
-        vault_bump: u8,
+        (bump, vault_bump): (u8, u8),
+        keeper_fee: u64,
     ) -> Oath {
         Oath {
             user,
@@ -89,6 +92,10 @@ impl CreateOathArgs {
             action_count: 0,
             bump,
             vault_bump,
+            keeper_fee,
+            parent: Pubkey::default(),
+            depth: 0,
+            returned: 0,
         }
     }
 }
@@ -137,9 +144,7 @@ pub struct CreateOath<'info> {
 
 pub fn handler(ctx: Context<CreateOath>, args: CreateOathArgs) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
-    if let Some(config) = load_if_initialized::<ProtocolConfig>(&ctx.accounts.config)? {
-        config.check_new_stake(args.stake_amount)?;
-    }
+    let keeper_fee = ProtocolConfig::accept_stake(&ctx.accounts.config, args.stake_amount)?;
     args.validate(now)?;
 
     let stake = args.stake_amount;
@@ -159,8 +164,8 @@ pub fn handler(ctx: Context<CreateOath>, args: CreateOathArgs) -> Result<()> {
         ctx.accounts.agent.key(),
         ctx.accounts.stake_vault.key(),
         now,
-        ctx.bumps.oath,
-        ctx.bumps.stake_vault,
+        (ctx.bumps.oath, ctx.bumps.stake_vault),
+        keeper_fee,
     );
     emit!(OathCreated::new(ctx.accounts.oath.key(), &oath));
     ctx.accounts.oath.set_inner(oath);

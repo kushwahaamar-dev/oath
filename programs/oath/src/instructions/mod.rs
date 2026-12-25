@@ -1,4 +1,3 @@
-pub mod cascade_revoke_delegated;
 pub mod close_oath;
 pub mod create_oath;
 pub mod delegate_oath;
@@ -15,7 +14,6 @@ pub mod settle_delegation;
 pub mod slash;
 pub mod update_config;
 
-pub use cascade_revoke_delegated::*;
 pub use close_oath::*;
 pub use create_oath::*;
 pub use delegate_oath::*;

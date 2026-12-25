@@ -102,11 +102,12 @@ export class OathPaymentScheme {
         "The shop did not say who pays the network fee (extra.feePayer)",
       );
     }
+    if (feePayer === agent.publicKey.toBase58()) {
+      throw new Error("The shop asked the agent to pay the network fee");
+    }
 
-    const [oath, chain] = await Promise.all([
-      client.fetchOath(oathPda),
-      client.fetchChain(oathPda),
-    ]);
+    const oath = await client.fetchOath(oathPda);
+    const chain = oath ? await client.fetchChain(oath) : [];
     // BigInt() would also read "0x10" and " 5 ", which no other x402 code does.
     if (!/^\d+$/.test(requirements.amount)) {
       throw new Error(
@@ -124,7 +125,7 @@ export class OathPaymentScheme {
           : undefined,
     };
     const check = oath
-      ? verifyActionScope(oath, payment)
+      ? verifyActionScope(oath, payment, undefined, chain)
       : ({
           allowed: false,
           code: "OathNotActive",
@@ -143,22 +144,8 @@ export class OathPaymentScheme {
       });
     }
 
-    const rootPda = chain.at(-1)?.parentOath ?? oathPda;
-    // The program stops a sub-oath the moment any oath above it ends.
-    const above = await Promise.all(
-      chain.map((link) => client.fetchOath(link.parentOath)),
-    );
-    const now = Math.floor(Date.now() / 1000);
-    if (above.some((a) => !a || a.status !== "Active" || now >= a.expiry)) {
-      throw new OathViolationError({
-        code: "ParentOathInactive",
-        message: "An oath above this one has ended.",
-        oathPda: oathPda.toBase58(),
-        intent: payment,
-      });
-    }
-    const root = above.at(-1) ?? oath;
-    const purse = root && (await client.fetchPurse(root.user, rootPda));
+    const root = chain.at(-1) ?? oath;
+    const purse = await client.fetchPurse(root.user, root.oathPda);
     if (!purse) throw new Error("This oath has no purse to pay from");
     if (purse.mint.toBase58() !== requirements.asset) {
       throw new Error(

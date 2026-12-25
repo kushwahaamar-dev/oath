@@ -1,36 +1,52 @@
 use anchor_lang::prelude::*;
 
-use crate::constants::MAX_DELEGATION_DEPTH;
 use crate::errors::OathError;
-use crate::state::{DelegationLink, Oath};
+use crate::merkle::check_domain;
+use crate::state::{Action, Oath};
 
-/// Find the root oath above a sub-oath. `chain` holds one (delegation link,
-/// parent oath) pair per level. Returns `None` when it is empty, which means
-/// the oath stands on its own.
+/// The one way anything is done under an oath: checks it against the oath, its
+/// websites and every oath above it, then counts it. Returns the root oath if
+/// this is a sub-oath, and the hash of the website.
+pub fn act<'info>(
+    oath: &mut Account<'info, Oath>,
+    above: &'info [AccountInfo<'info>],
+    now: i64,
+    action: &Action,
+) -> Result<(Option<Account<'info, Oath>>, [u8; 32])> {
+    oath.spent = oath.check(now, action)?;
+    let domain_hash = check_domain(
+        oath.allowed_domains_hash,
+        action.domain,
+        action.domain_proof,
+    )?;
+    oath.action_count = oath
+        .action_count
+        .checked_add(1)
+        .ok_or(OathError::MathOverflow)?;
+    Ok((find_root(oath, above, now)?, domain_hash))
+}
+
+/// Walk up from an oath to the one its user signed. `above` holds its parent,
+/// that oath's parent, and so on. Returns `None` for an oath without a parent.
 ///
 /// Every oath on the way must still be active, so ending one stops everything
-/// below it at once, without waiting for `cascade_revoke_delegated`.
+/// below it at once. None can be left out, because each names the next.
 pub fn find_root<'info>(
-    oath: Pubkey,
-    chain: &'info [AccountInfo<'info>],
+    oath: &Oath,
+    above: &'info [AccountInfo<'info>],
     now: i64,
 ) -> Result<Option<Account<'info, Oath>>> {
-    require!(
-        chain.len().is_multiple_of(2) && chain.len() / 2 <= MAX_DELEGATION_DEPTH as usize,
-        OathError::BrokenDelegationChain
-    );
-    let mut child = oath;
+    let mut parent = oath.parent;
     let mut root = None;
-    for pair in chain.chunks_exact(2) {
-        let link = Account::<DelegationLink>::try_from(&pair[0])?;
-        let parent = Account::<Oath>::try_from(&pair[1])?;
-        require!(
-            link.child_oath == child && link.parent_oath == parent.key(),
-            OathError::BrokenDelegationChain
-        );
-        require!(parent.is_active(now), OathError::ParentOathInactive);
-        child = parent.key();
-        root = Some(parent);
+    for info in above {
+        require_keys_eq!(info.key(), parent, OathError::BrokenDelegationChain);
+        // The account of a closed oath is empty.
+        require_keys_eq!(*info.owner, crate::ID, OathError::ParentOathInactive);
+        let next = Account::<Oath>::try_from(info)?;
+        require!(next.is_active(now), OathError::ParentOathInactive);
+        parent = next.parent;
+        root = Some(next);
     }
+    require_keys_eq!(parent, Pubkey::default(), OathError::BrokenDelegationChain);
     Ok(root)
 }

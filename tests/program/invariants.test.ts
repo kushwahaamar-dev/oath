@@ -1,4 +1,4 @@
-import { usdc } from "@oath-protocol/sdk";
+import { deriveOathPda, usdc } from "@oath-protocol/sdk";
 import type { Keypair, PublicKey } from "@solana/web3.js";
 import { describe, expect, it } from "vitest";
 
@@ -24,11 +24,12 @@ interface Model {
   used: bigint;
   expiry: number;
   ended: boolean;
-  settled: boolean;
+  returned: bigint;
 }
 
 const alive = (o: Model, now: number): boolean =>
-  !o.ended && now < o.expiry && (!o.parent || alive(o.parent, now));
+  !over(o, now) && (!o.parent || alive(o.parent, now));
+const over = (o: Model, now: number) => o.ended || now >= o.expiry;
 
 /**
  * Take many random steps as a user, agents, sub-agents and a thief. After each
@@ -51,7 +52,7 @@ async function play(seed: number, steps: number) {
     used: 0n,
     expiry: w.now + DAY,
     ended: false,
-    settled: false,
+    returned: 0n,
   };
   const oaths = [root];
   let purse = 0n;
@@ -108,19 +109,20 @@ async function play(seed: number, steps: number) {
       const perTx = dollars() + 1n;
       const expiry = w.now + (1 + pick(30)) * HOUR;
       const allowed =
-        !parent.ended &&
-        w.now < parent.expiry &&
+        alive(parent, w.now) &&
         parent.depth < 3 &&
         perTx <= cap &&
         cap <= parent.cap - parent.used &&
         perTx <= parent.perTx &&
         expiry <= parent.expiry;
+      const oathId = w.newId();
       const act = async () => {
         const { ix } = await w.client.buildDelegateOathIx({
           delegator: parent.agent.publicKey,
           subAgent: agent.publicKey,
           parentOath: parent.address,
-          oathId: 1n,
+          chain: await w.client.fetchChain(await w.oath(parent.address)),
+          oathId,
           terms: w.terms({
             spendCap: cap,
             perTxCap: perTx,
@@ -136,7 +138,11 @@ async function play(seed: number, steps: number) {
         parent.used += cap;
         seen.delegated++;
         oaths.push({
-          address: w.oathAddress(parent.agent.publicKey, agent.publicKey),
+          address: deriveOathPda(
+            parent.agent.publicKey,
+            agent.publicKey,
+            oathId,
+          )[0],
           agent,
           parent,
           depth: parent.depth + 1,
@@ -145,7 +151,7 @@ async function play(seed: number, steps: number) {
           used: 0n,
           expiry,
           ended: false,
-          settled: false,
+          returned: 0n,
         });
       }
     },
@@ -161,15 +167,19 @@ async function play(seed: number, steps: number) {
       if (await attempt(true, "revoke", act)) o.ended = true;
     },
     async settle() {
-      const o = some(oaths.filter((x) => x.parent && !x.settled));
+      const o = some(oaths.filter((x) => x.parent));
       if (!o) return;
-      const link = (await w.client.fetchDelegationLink(o.address))!;
       const act = async () =>
-        w.client.send([await w.client.buildSettleDelegationIx(link)], [w.bank]);
-      if (await attempt(o.ended || w.now >= o.expiry, "settle", act)) {
-        o.parent!.used -= o.cap - o.used;
-        o.settled = true;
-        seen.settled++;
+        w.client.send(
+          [await w.client.buildSettleDelegationIx(await w.oath(o.address))],
+          [w.bank],
+        );
+      const allowed = over(o, w.now) || over(o.parent!, w.now);
+      if (await attempt(allowed, "settle", act)) {
+        const unspent = o.cap - o.used;
+        if (unspent > o.returned) seen.settled++;
+        o.parent!.used -= unspent - o.returned;
+        o.returned = unspent;
       }
     },
     async extend() {

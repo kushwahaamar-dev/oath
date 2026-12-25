@@ -1,13 +1,13 @@
 use anchor_lang::prelude::*;
 
-use crate::constants::{CLAIM_WINDOW_SECS, CONFIG_SEED, VAULT_SEED};
+use crate::constants::{CLAIM_WINDOW_SECS, VAULT_SEED};
 use crate::errors::OathError;
 use crate::events::OathExpiredEvent;
-use crate::state::{load_if_initialized, Oath, OathStatus, ProtocolConfig};
+use crate::state::{Oath, OathStatus};
 use crate::vault;
 
 /// Anyone can return the stake to the agent once the oath has expired and the
-/// judge's claim window has passed. The caller earns the configured fee.
+/// judge's claim window has passed. The caller earns the fee the oath names.
 #[derive(Accounts)]
 pub struct ExpireOath<'info> {
     #[account(mut)]
@@ -30,10 +30,6 @@ pub struct ExpireOath<'info> {
     )]
     pub stake_vault: SystemAccount<'info>,
 
-    /// CHECK: the config PDA, read with `load_if_initialized`.
-    #[account(seeds = [CONFIG_SEED], bump)]
-    pub config: UncheckedAccount<'info>,
-
     pub system_program: Program<'info, System>,
 }
 
@@ -48,29 +44,33 @@ pub fn handler(ctx: Context<ExpireOath>) -> Result<()> {
         OathError::ClaimWindowOpen
     );
 
-    let vault_balance = ctx.accounts.stake_vault.lamports();
-    let keeper_fee = load_if_initialized::<ProtocolConfig>(&ctx.accounts.config)?
-        .map_or(0, |c| c.keeper_fee_lamports)
-        .min(vault_balance);
-    let to_agent = vault_balance.saturating_sub(keeper_fee);
-
-    for (to, amount) in [
-        (ctx.accounts.agent.as_ref(), to_agent),
-        (ctx.accounts.keeper.as_ref(), keeper_fee),
-    ] {
-        vault::pay_out(
-            &ctx.accounts.stake_vault,
-            to,
-            &ctx.accounts.system_program,
-            amount,
-            oath,
-        )?;
-    }
+    // An empty wallet cannot take less than its rent. If the fee would leave the
+    // agent with too little, there is no fee.
+    let staked = ctx.accounts.stake_vault.lamports();
+    let keeper_fee =
+        if vault::can_receive(&ctx.accounts.agent, staked.saturating_sub(oath.keeper_fee))? {
+            oath.keeper_fee
+        } else {
+            0
+        };
+    vault::pay_out(
+        &ctx.accounts.stake_vault,
+        &ctx.accounts.keeper,
+        &ctx.accounts.system_program,
+        keeper_fee,
+        oath,
+    )?;
+    let returned = vault::return_stake(
+        &ctx.accounts.stake_vault,
+        &ctx.accounts.agent,
+        &ctx.accounts.system_program,
+        oath,
+    )?;
     oath.status = OathStatus::Expired;
 
     emit!(OathExpiredEvent {
         oath: oath.key(),
-        returned_to_agent: to_agent,
+        returned_to_agent: returned,
         keeper_fee,
     });
 

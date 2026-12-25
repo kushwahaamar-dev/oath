@@ -84,6 +84,25 @@ export function fundPurseIxs(params: {
   ];
 }
 
+/** Move money from the purse back to the user's wallet. The user signs. */
+export function withdrawIx(params: {
+  user: PublicKey;
+  oath: PublicKey;
+  token: TokenInfo;
+  amount: bigint;
+}): TransactionInstruction {
+  const { user, oath, token, amount } = params;
+  const wallet = getAssociatedTokenAddressSync(token.mint, user, true);
+  return createTransferCheckedInstruction(
+    derivePurse(user, oath),
+    token.mint,
+    wallet,
+    user,
+    amount,
+    token.decimals,
+  );
+}
+
 /**
  * Take everything back and close the purse. These are plain token
  * instructions, so they work even if the Oath program does not.
@@ -94,22 +113,9 @@ export function closePurseIxs(params: {
   token: TokenInfo;
   balance: bigint;
 }): TransactionInstruction[] {
-  const { user, oath, token, balance } = params;
-  const purse = derivePurse(user, oath);
-  const wallet = getAssociatedTokenAddressSync(token.mint, user, true);
+  const { user, oath, balance } = params;
   return [
-    ...(balance > 0n
-      ? [
-          createTransferCheckedInstruction(
-            purse,
-            token.mint,
-            wallet,
-            user,
-            balance,
-            token.decimals,
-          ),
-        ]
-      : []),
-    createCloseAccountInstruction(purse, user, user),
+    ...(balance > 0n ? [withdrawIx({ ...params, amount: balance })] : []),
+    createCloseAccountInstruction(derivePurse(user, oath), user, user),
   ];
 }

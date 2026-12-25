@@ -4,10 +4,10 @@ use anchor_lang::solana_program::sysvar::instructions::{
     load_instruction_at_checked, ID as INSTRUCTIONS_SYSVAR_ID,
 };
 
-use crate::constants::{oracle_pubkey, AGENT_SEED, CONFIG_SEED, SLASH_DOMAIN, VAULT_SEED};
+use crate::constants::{AGENT_SEED, CLAIM_WINDOW_SECS, CONFIG_SEED, SLASH_DOMAIN, VAULT_SEED};
 use crate::errors::OathError;
 use crate::events::OathSlashed;
-use crate::state::{bump, load_if_initialized, update_profile, Oath, OathStatus, ProtocolConfig};
+use crate::state::{bump, update_profile, Oath, OathStatus, ProtocolConfig};
 use crate::vault;
 
 /// The judge (the config's oracle key) rules off chain and signs exactly what
@@ -25,12 +25,12 @@ pub struct SlashArgs {
     pub evidence_hash: [u8; 32],
 }
 
-/// The exact bytes the judge signs:
-/// `SLASH_DOMAIN || oath || amount (u64 LE) || evidence_hash`. The oath's
-/// address is derived from this program's id, so it cannot be reused elsewhere.
-fn slash_message(oath: &Pubkey, args: &SlashArgs) -> Vec<u8> {
+/// The exact bytes the judge signs, numbers in little endian. An oath on another
+/// cluster can have the same address, so the message names this deployment too.
+fn slash_message(config: &ProtocolConfig, oath: Pubkey, args: &SlashArgs) -> Vec<u8> {
     [
         SLASH_DOMAIN,
+        &config.initialized_at.to_le_bytes(),
         oath.as_ref(),
         &args.amount.to_le_bytes(),
         &args.evidence_hash,
@@ -70,10 +70,8 @@ pub struct Slash<'info> {
     #[account(address = INSTRUCTIONS_SYSVAR_ID)]
     pub instructions_sysvar: UncheckedAccount<'info>,
 
-    /// CHECK: the config PDA, always passed so a rotated oracle cannot be
-    /// bypassed; read with `load_if_initialized`.
-    #[account(seeds = [CONFIG_SEED], bump)]
-    pub config: UncheckedAccount<'info>,
+    #[account(seeds = [CONFIG_SEED], bump = config.bump)]
+    pub config: Account<'info, ProtocolConfig>,
 
     /// CHECK: the agent's profile PDA, always passed so the outcome cannot be
     /// left off its record; updated only if it was registered.
@@ -86,6 +84,10 @@ pub struct Slash<'info> {
 pub fn handler(ctx: Context<Slash>, args: SlashArgs) -> Result<()> {
     let oath = &mut ctx.accounts.oath;
     require!(oath.status == OathStatus::Active, OathError::OathNotActive);
+    require!(
+        Clock::get()?.unix_timestamp < oath.expiry.saturating_add(CLAIM_WINDOW_SECS),
+        OathError::ClaimWindowClosed
+    );
 
     let staked = ctx.accounts.stake_vault.lamports();
     require!(
@@ -93,17 +95,16 @@ pub fn handler(ctx: Context<Slash>, args: SlashArgs) -> Result<()> {
         OathError::InvalidSlashAmount
     );
 
-    let trusted_oracle = load_if_initialized::<ProtocolConfig>(&ctx.accounts.config)?
-        .map_or_else(oracle_pubkey, |c| c.oracle_pubkey);
-    let oath_key = oath.key();
+    let config = &ctx.accounts.config;
     verify_oracle_attestation(
         &ctx.accounts.instructions_sysvar,
-        &slash_message(&oath_key, &args),
-        &trusted_oracle,
+        &slash_message(config, oath.key(), &args),
+        &config.oracle_pubkey,
     )?;
 
     // If the agent's address cannot take the rest, it goes to the user too, so
-    // an agent cannot make a ruling fail.
+    // an agent cannot make a ruling fail. For an empty wallet that is any rest
+    // under 890,880 lamports, which the vault could not keep either.
     let rest = staked - args.amount;
     let returned = if vault::can_receive(&ctx.accounts.agent, rest)? {
         rest
@@ -130,7 +131,7 @@ pub fn handler(ctx: Context<Slash>, args: SlashArgs) -> Result<()> {
     })?;
 
     emit!(OathSlashed {
-        oath: oath_key,
+        oath: oath.key(),
         slasher: ctx.accounts.slasher.key(),
         awarded_to_user: awarded,
         returned_to_agent: returned,

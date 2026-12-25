@@ -17,6 +17,12 @@ export function usdc(amount: string | number): bigint {
   return value;
 }
 
+/**
+ * An oath's id is the time it is made, in milliseconds. The program refuses one
+ * that is more than an hour off, so that no address is ever used twice.
+ */
+export const newOathId = (): bigint => BigInt(Date.now());
+
 export interface OathTermsInput {
   /** Plain words. Only the hash goes on chain. */
   purpose: string;

@@ -1,9 +1,9 @@
 use anchor_lang::prelude::*;
 
-use crate::constants::{DELEGATION_SEED, MAX_ALLOWED_RECIPIENTS};
+use crate::constants::{MAX_ALLOWED_RECIPIENTS, MAX_OATH_SECS};
 use crate::errors::OathError;
 use crate::events::OathExtended;
-use crate::state::{load_if_initialized, DelegationLink, Oath, OathStatus};
+use crate::state::{Oath, OathStatus};
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
 pub struct ExtendOathArgs {
@@ -22,20 +22,13 @@ pub struct ExtendOath<'info> {
         has_one = user @ OathError::UnauthorizedSigner,
     )]
     pub oath: Account<'info, Oath>,
-
-    /// CHECK: this oath's delegation link. It must not exist: the `user` of a
-    /// sub-oath is the parent's agent, who must not be able to raise limits
-    /// that came from the parent.
-    #[account(seeds = [DELEGATION_SEED, oath.key().as_ref()], bump)]
-    pub delegation_link: UncheckedAccount<'info>,
 }
 
 pub fn handler(ctx: Context<ExtendOath>, args: ExtendOathArgs) -> Result<()> {
-    require!(
-        load_if_initialized::<DelegationLink>(&ctx.accounts.delegation_link)?.is_none(),
-        OathError::DelegatedOath
-    );
     let oath = &mut ctx.accounts.oath;
+    // The `user` of a sub-oath is the parent's agent, who must not be able to
+    // raise limits that came from the parent.
+    require!(!oath.is_sub_oath(), OathError::DelegatedOath);
     require!(oath.status == OathStatus::Active, OathError::OathNotActive);
 
     let now = Clock::get()?.unix_timestamp;
@@ -43,10 +36,8 @@ pub fn handler(ctx: Context<ExtendOath>, args: ExtendOathArgs) -> Result<()> {
     let mut changed = false;
 
     if let Some(new_expiry) = args.new_expiry {
-        require!(
-            new_expiry > oath.expiry && new_expiry > now,
-            OathError::InvalidExtension
-        );
+        require!(new_expiry > oath.expiry, OathError::InvalidExtension);
+        require!(new_expiry - now <= MAX_OATH_SECS, OathError::ExpiryTooFar);
         oath.expiry = new_expiry;
         changed = true;
     }

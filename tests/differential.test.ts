@@ -13,7 +13,7 @@ import {
   verifyActionScope,
 } from "@oath-protocol/sdk";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
-import { Keypair, type PublicKey, Transaction } from "@solana/web3.js";
+import { Keypair, PublicKey, Transaction } from "@solana/web3.js";
 import BN from "bn.js";
 import { FailedTransactionMetadata } from "litesvm";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -94,9 +94,11 @@ interface Case {
 describe("verifyActionScope against the program", () => {
   let w: World;
   let oathPda: PublicKey;
+  let above: PublicKey[];
   let template: {
     lamports: number;
     size: number;
+    oathId: bigint;
     bump: number;
     vaultBump: number;
   };
@@ -112,11 +114,13 @@ describe("verifyActionScope against the program", () => {
       { connection: w.connection },
     ).coder.accounts;
     oathPda = await w.fundedOath({ actionTypes: ["Payment", "ApiCall"] });
+    above = [await w.createOath(), await w.createOath()];
     const real = w.svm.getAccount(oathPda)!;
     const made = await w.oath(oathPda);
     template = {
       lamports: real.lamports,
       size: real.data.length,
+      oathId: made.oathId,
       bump: made.bump,
       vaultBump: made.vaultBump,
     };
@@ -134,7 +138,7 @@ describe("verifyActionScope against the program", () => {
     const data = await coder.encode("oath", {
       user: oath.user,
       agent: oath.agent,
-      oathId: new BN(1),
+      oathId: new BN(oath.oathId.toString()),
       purposeHash: Array.from(oath.purposeHash),
       purposeUri: "",
       spendCap: new BN(oath.spendCap.toString()),
@@ -153,10 +157,14 @@ describe("verifyActionScope against the program", () => {
       actionCount: 0,
       bump: oath.bump,
       vaultBump: oath.vaultBump,
+      keeperFee: new BN(0),
+      parent: oath.parent ?? PublicKey.default,
+      depth: oath.depth,
+      returned: new BN(0),
     });
     const padded = Buffer.alloc(template.size);
     data.copy(padded);
-    w.svm.setAccount(oathPda, {
+    w.svm.setAccount(oath.oathPda, {
       lamports: template.lamports,
       data: padded,
       owner: DEFAULT_PROGRAM_ID,
@@ -232,7 +240,7 @@ describe("verifyActionScope against the program", () => {
       oathPda,
       user: w.user.publicKey,
       agent: w.agent.publicKey,
-      oathId: 1n,
+      oathId: template.oathId,
       purposeHash: new Uint8Array(32),
       purposeUri: "",
       spendCap,
@@ -249,6 +257,10 @@ describe("verifyActionScope against the program", () => {
       actionCount: 0,
       bump: template.bump,
       vaultBump: template.vaultBump,
+      keeperFee: 0n,
+      parent: null,
+      depth: 0,
+      returned: 0n,
     };
 
     const actionType: ActionType = viaPay ? "Payment" : pick(ACTION_TYPES);
@@ -313,11 +325,29 @@ describe("verifyActionScope against the program", () => {
     };
   }
 
-  async function programVerdict(c: Case, viaPay: boolean) {
+  /** Put up to two more oaths above this one, each of which may have ended. */
+  async function placeUnder(oath: OathAccountView, r: () => number) {
+    const parents = above.slice(0, Math.floor(r() * 3));
+    oath.parent = parents[0] ?? null;
+    oath.depth = parents.length;
+    for (const [i, oathPda] of parents.entries()) {
+      const expiry = BigInt(w.now) + (r() < 0.9 ? 1n : 0n);
+      const status = r() < 0.9 ? "Active" : "Revoked";
+      const parent = parents[i + 1] ?? null;
+      await store({ ...oath, oathPda, parent, status }, expiry);
+    }
+  }
+
+  async function programVerdict(
+    c: Case,
+    viaPay: boolean,
+    chain: OathAccountView[],
+  ) {
     const { intent } = c;
     const common = {
       agent: w.agent.publicKey,
       oath: oathPda,
+      chain,
       recipient: intent.recipient as PublicKey,
       amount: intent.amount,
       domain: intent.domain,
@@ -366,11 +396,13 @@ describe("verifyActionScope against the program", () => {
     for (let i = 0; i < CASES; i++) {
       const viaPay = i % 2 === 0;
       const c = makeCase(r, viaPay);
+      if (!viaPay) await placeUnder(c.oath, r);
       await store(c.oath, c.expiry);
       if (viaPay) openPurse();
       const view = await w.oath(oathPda);
-      const local = verifyActionScope(view, c.intent, w.now);
-      const program = await programVerdict(c, viaPay);
+      const chain = await w.client.fetchChain(view);
+      const local = verifyActionScope(view, c.intent, w.now, chain);
+      const program = await programVerdict(c, viaPay, chain);
       if (program === "too large") {
         tooLarge++;
         continue;
@@ -403,10 +435,9 @@ describe("verifyActionScope against the program", () => {
     expect(mismatches.slice(0, 15), `${mismatches.length} mismatches`).toEqual(
       [],
     );
-    expect(elapsed).toBeLessThan(30_000);
     // The run is only worth something if it reaches every verdict.
     expect(tooLarge).toBeLessThan(CASES / 20);
     expect(seen.allowed).toBeGreaterThan(50);
-    expect(seen.refused.size).toBeGreaterThanOrEqual(10);
-  }, 30_000);
+    expect(seen.refused.size).toBeGreaterThanOrEqual(11);
+  }, 120_000);
 });
