@@ -5,7 +5,10 @@ export const dynamic = "force-dynamic";
 
 /** $0.50 through x402. The report is live from NOAA. */
 export async function GET(request: Request) {
-  const wait = limits.shopPerClient.take(clientId(request));
+  const wait = Math.max(
+    limits.shopPerClient.take(clientId(request)),
+    limits.shopEveryone.take("all"),
+  );
   if (wait > 0) {
     const seconds = Math.ceil(wait / 1000);
     return Response.json(

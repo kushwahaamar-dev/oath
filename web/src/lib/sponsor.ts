@@ -15,13 +15,14 @@ export const MAX_MICRO_LAMPORTS_PER_UNIT = 1_000;
 /** Below this the fee payer cannot be trusted to pay another fee. */
 export const MIN_SPONSOR_LAMPORTS = 5_000_000;
 
-const MEMO = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
+const OATH = DEFAULT_PROGRAM_ID.toBase58();
 const ALLOWED_PROGRAMS = new Set([
-  DEFAULT_PROGRAM_ID.toBase58(),
+  OATH,
   TOKEN_PROGRAM_ID.toBase58(),
   ComputeBudgetProgram.programId.toBase58(),
-  MEMO,
 ]);
+/** Enough for the oath's own accounts and nothing like a whole-account scan. */
+export const MAX_LOADED_ACCOUNTS_BYTES = 64 * 1024;
 
 export type Refusal =
   | "wrong-fee-payer"
@@ -30,6 +31,9 @@ export type Refusal =
   | "too-many-signatures"
   | "too-many-instructions"
   | "program-not-allowed"
+  | "no-oath-instruction"
+  | "agent-must-sign"
+  | "malformed"
   | "compute-budget";
 
 export const REFUSAL_TEXT: Record<Refusal, string> = {
@@ -40,7 +44,11 @@ export const REFUSAL_TEXT: Record<Refusal, string> = {
   "too-many-signatures": `At most ${MAX_SIGNATURES} signatures, the fee payer's included.`,
   "too-many-instructions": `At most ${MAX_INSTRUCTIONS} instructions.`,
   "program-not-allowed":
-    "Only the Oath program, the token program, the memo program and compute budget instructions are accepted.",
+    "Only the Oath program, the token program and compute budget instructions are accepted.",
+  "no-oath-instruction":
+    "The transaction must contain at least one instruction for the Oath program.",
+  "agent-must-sign": "The challenge agent's key must be one of the signers.",
+  malformed: "The transaction refers to accounts it does not list.",
   "compute-budget": `Ask for at most ${MAX_COMPUTE_UNITS} compute units and ${MAX_MICRO_LAMPORTS_PER_UNIT} micro-lamports per unit.`,
 };
 
@@ -48,6 +56,7 @@ export const REFUSAL_TEXT: Record<Refusal, string> = {
 export function refusalFor(
   tx: VersionedTransaction,
   feePayer: PublicKey,
+  agent: PublicKey,
 ): Refusal | null {
   const { message } = tx;
   const keys = message.staticAccountKeys;
@@ -61,18 +70,22 @@ export function refusalFor(
   if (message.compiledInstructions.length > MAX_INSTRUCTIONS) {
     return "too-many-instructions";
   }
+  const signers = keys.slice(0, message.header.numRequiredSignatures);
+  if (!signers.some((key) => key.equals(agent))) return "agent-must-sign";
+  let oathInstructions = 0;
   for (const ix of message.compiledInstructions) {
-    if (
-      ix.programIdIndex === 0 ||
-      ix.accountKeyIndexes.includes(0) ||
-      keys[ix.programIdIndex]?.equals(feePayer)
-    ) {
+    const program = keys[ix.programIdIndex];
+    if (!program || ix.accountKeyIndexes.some((i) => i >= keys.length)) {
+      return "malformed";
+    }
+    if (ix.programIdIndex === 0 || ix.accountKeyIndexes.includes(0)) {
       return "fee-payer-in-instruction";
     }
-    if (!ALLOWED_PROGRAMS.has(keys[ix.programIdIndex]!.toBase58())) {
-      return "program-not-allowed";
-    }
+    const id = program.toBase58();
+    if (!ALLOWED_PROGRAMS.has(id)) return "program-not-allowed";
+    if (id === OATH) oathInstructions++;
   }
+  if (oathInstructions === 0) return "no-oath-instruction";
   return computeBudgetRefusal(tx);
 }
 
@@ -100,7 +113,13 @@ function computeBudgetRefusal(tx: VersionedTransaction): Refusal | null {
     ) {
       continue;
     }
-    if (tag === 4 && data.length === 5) continue;
+    if (
+      tag === 4 &&
+      data.length === 5 &&
+      data.readUInt32LE(1) <= MAX_LOADED_ACCOUNTS_BYTES
+    ) {
+      continue;
+    }
     return "compute-budget";
   }
   return null;

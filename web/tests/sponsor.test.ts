@@ -1,3 +1,5 @@
+import { DEFAULT_PROGRAM_ID } from "@oath-protocol/sdk";
+import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import {
   ComputeBudgetProgram,
   Keypair,
@@ -5,7 +7,7 @@ import {
   SystemProgram,
   TransactionMessage,
   VersionedTransaction,
-  type TransactionInstruction,
+  TransactionInstruction,
 } from "@solana/web3.js";
 import { describe, expect, it } from "vitest";
 
@@ -15,6 +17,7 @@ import { handleSponsor, type SponsorDeps } from "../src/lib/sponsor-handler";
 import { arena } from "./arena";
 
 const MEMO = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
+const OATH = new PublicKey(DEFAULT_PROGRAM_ID);
 
 function transaction(
   payer: PublicKey,
@@ -37,14 +40,20 @@ function transaction(
   return Buffer.from(tx.serialize()).toString("base64");
 }
 
-async function setup(over: { balance?: number; perClient?: number } = {}) {
+async function setup(
+  over: { balance?: number; perClient?: number; perDay?: number } = {},
+) {
   const a = await arena();
   const deps: SponsorDeps = {
     sponsor: a.sponsor,
     balance: async () => over.balance ?? 1_000_000_000,
     perClient: new RateLimit(over.perClient ?? 100, 60_000),
     everyone: new RateLimit(1000, 60_000),
+    perDay: new RateLimit(over.perDay ?? 1000, 86_400_000),
+    agent: a.w.agent.publicKey,
   };
+  // The agent is the key that signs the sponsored moves.
+  note = a.w.agent;
   const ask = (transaction: unknown, id = "1.2.3.4", d = deps) =>
     handleSponsor(
       new Request("http://site.test/api/sponsor", {
@@ -57,9 +66,13 @@ async function setup(over: { balance?: number; perClient?: number } = {}) {
   return { ...a, deps, ask };
 }
 
-const note = new Keypair();
-const noteIx = (signer = note.publicKey, extra: PublicKey[] = []) => ({
-  programId: MEMO,
+let note = new Keypair();
+const noteIx = (
+  signer = note.publicKey,
+  extra: PublicKey[] = [],
+  programId = OATH,
+) => ({
+  programId,
   keys: [signer, ...extra].map((pubkey) => ({
     pubkey,
     isSigner: pubkey.equals(signer),
@@ -109,7 +122,7 @@ describe("the sponsor endpoint", () => {
       expect(response.status).toBe(422);
       expect(await response.json()).toMatchObject({
         reason: expect.stringMatching(
-          /fee-payer-in-instruction|program-not-allowed/,
+          /fee-payer-in-instruction|program-not-allowed|agent-must-sign/,
         ),
       });
     }
@@ -158,7 +171,7 @@ describe("the sponsor endpoint", () => {
     expect(response.status).toBe(200);
   });
 
-  it("refuses programs other than Oath, the token program and the memo program", async () => {
+  it("refuses programs other than Oath, the token program and compute budget", async () => {
     const t = await setup();
     const payer = t.sponsor.publicKey;
     const transfer = SystemProgram.transfer({
@@ -172,6 +185,67 @@ describe("the sponsor endpoint", () => {
     });
   });
 
+  it("refuses a transaction with no Oath instruction, such as memo spam signed by fresh keys", async () => {
+    const t = await setup();
+    const fresh = [new Keypair(), new Keypair()];
+    const spam = noteIx(fresh[0]!.publicKey, [fresh[1]!.publicKey], MEMO);
+    for (const [ixs, signers, reason] of [
+      [[spam], fresh, "agent-must-sign"],
+      [[noteIx(note.publicKey, [], MEMO)], [note], "program-not-allowed"],
+    ] as const) {
+      const response = await t.ask(
+        transaction(t.sponsor.publicKey, [...ixs], [...signers]),
+      );
+      expect(await response.json()).toMatchObject({ reason });
+    }
+    const tokenOnly = noteIx(note.publicKey, [], TOKEN_PROGRAM_ID);
+    const only = await t.ask(
+      transaction(t.sponsor.publicKey, [tokenOnly], [note]),
+    );
+    expect(await only.json()).toMatchObject({ reason: "no-oath-instruction" });
+  });
+
+  it("refuses an Oath instruction the agent did not sign for", async () => {
+    const t = await setup();
+    const stranger = new Keypair();
+    const response = await t.ask(
+      transaction(
+        t.sponsor.publicKey,
+        [noteIx(stranger.publicKey)],
+        [stranger],
+      ),
+    );
+    expect(await response.json()).toMatchObject({ reason: "agent-must-sign" });
+  });
+
+  it("answers an index that points outside the account list with a refusal, not a 500", async () => {
+    const t = await setup();
+    const tx = VersionedTransaction.deserialize(
+      Buffer.from(
+        transaction(t.sponsor.publicKey, [noteIx()], [note]),
+        "base64",
+      ),
+    );
+    tx.message.compiledInstructions[0]!.programIdIndex = 99;
+    const far = await t.ask(Buffer.from(tx.serialize()).toString("base64"));
+    expect(far.status).toBe(422);
+    expect(await far.json()).toMatchObject({ reason: "malformed" });
+    tx.message.compiledInstructions[0]!.programIdIndex = 2;
+    tx.message.compiledInstructions[0]!.accountKeyIndexes = [99];
+    const account = await t.ask(
+      Buffer.from(tx.serialize()).toString("base64"),
+    );
+    expect(await account.json()).toMatchObject({ reason: "malformed" });
+  });
+
+  it("stops signing after the day's ceiling", async () => {
+    const t = await setup({ perDay: 2 });
+    const tx = transaction(t.sponsor.publicKey, [noteIx()], [note]);
+    expect((await t.ask(tx, "a")).status).toBe(200);
+    expect((await t.ask(tx, "b")).status).toBe(200);
+    expect((await t.ask(tx, "c")).status).toBe(429);
+  });
+
   it("refuses a big compute budget or a high priority fee, and a repeated setting", async () => {
     const t = await setup();
     const payer = t.sponsor.publicKey;
@@ -183,6 +257,13 @@ describe("the sponsor endpoint", () => {
         ComputeBudgetProgram.setComputeUnitLimit({ units: 100_000 }),
       ],
       [ComputeBudgetProgram.requestHeapFrame({ bytes: 256 * 1024 })],
+      [
+        new TransactionInstruction({
+          programId: ComputeBudgetProgram.programId,
+          keys: [],
+          data: Buffer.from([4, 255, 255, 255, 255]),
+        }),
+      ],
     ];
     for (const budget of cases) {
       const response = await t.ask(

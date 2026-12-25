@@ -10,8 +10,9 @@ import { Connection, PublicKey } from "@solana/web3.js";
 import { type Attempt, readAttempt } from "./attempts";
 import { challenge } from "./challenge";
 import { RPC_URL } from "./config";
+import { rpcFetch } from "./rpc-fetch";
 
-export const connection = new Connection(RPC_URL, "confirmed");
+export const connection = new Connection(RPC_URL, { commitment: "confirmed", fetch: rpcFetch });
 export const client = new OathClient({ connection });
 
 /** Keep the last answer for a few seconds so a busy page is one chain read, not many. */

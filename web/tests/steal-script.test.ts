@@ -68,6 +68,8 @@ describe("the script on the home page", () => {
       balance: async () => 1_000_000_000,
       perClient: new RateLimit(100, 60_000),
       everyone: new RateLimit(100, 60_000),
+      perDay: new RateLimit(100, 86_400_000),
+      agent: t.w.agent.publicKey,
     };
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
       expect(url).toMatch(/^https:\/\/site\.test\/api\/sponsor$/);
