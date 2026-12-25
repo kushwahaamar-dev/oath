@@ -1,31 +1,39 @@
 #!/usr/bin/env node
-import * as readline from "node:readline";
-import { handleJsonRpcMessage, type JsonRpcRequest } from "./index.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { parseArgs } from "node:util";
 
-const rl = readline.createInterface({
-  input: process.stdin,
-  crlfDelay: Infinity,
-});
+import { chainWallet } from "./chain.js";
+import { createOathServer, type Wallet } from "./server.js";
 
-rl.on("line", async (line) => {
-  const trimmed = line.trim();
-  if (!trimmed) return;
-  try {
-    const req = JSON.parse(trimmed) as JsonRpcRequest;
-    const res = await handleJsonRpcMessage(req);
-    if (res) {
-      process.stdout.write(JSON.stringify(res) + "\n");
-    }
-  } catch (err) {
-    process.stdout.write(
-      JSON.stringify({
-        jsonrpc: "2.0",
-        id: null,
-        error: {
-          code: -32700,
-          message: err instanceof Error ? err.message : "Parse error",
-        },
-      }) + "\n",
-    );
+const USAGE = `oath-mcp: lets an AI agent spend from an Oath purse, within its limits.
+
+Real chain: set OATH_ADDRESS and OATH_AGENT_KEY (a keypair file), and optionally
+SOLANA_RPC_URL (default: devnet) and OATH_WEBSITES (comma-separated).
+Practice:   oath-mcp --practice   (test money, nothing to set up)
+`;
+
+async function main() {
+  const { values } = parseArgs({
+    options: {
+      practice: { type: "boolean" },
+      help: { type: "boolean", short: "h" },
+    },
+  });
+  if (values.help) {
+    process.stdout.write(USAGE);
+    return;
   }
+  let wallet: Wallet;
+  if (values.practice) {
+    const { practiceWallet } = await import("./practice.js");
+    wallet = await practiceWallet();
+  } else {
+    wallet = chainWallet(process.env);
+  }
+  await createOathServer(wallet).connect(new StdioServerTransport());
+}
+
+main().catch((err: unknown) => {
+  process.stderr.write(`${err instanceof Error ? err.message : err}\n`);
+  process.exitCode = 1;
 });
