@@ -64,6 +64,9 @@
   padding: 0;
   display: grid;
 }
+.payments li span {
+  overflow-wrap: anywhere;
+}
 .subs li {
   padding-block: 0.6rem;
   border-top: 1px solid var(--rule-soft);

@@ -30,7 +30,7 @@
 .header,
 .main,
 .footer {
-  margin-left: calc(var(--thread) + var(--gutter));
+  margin-left: var(--left);
   margin-right: var(--gutter);
   max-width: var(--wide);
 }
@@ -72,7 +72,7 @@
   margin-top: 5rem;
   color: var(--ink-soft);
   font-size: 0.95rem;
-  max-width: min(var(--wide), calc(100vw - var(--thread) - 2 * var(--gutter)));
+  max-width: min(var(--wide), calc(100vw - var(--left) - var(--gutter)));
 }
 .footer p {
   max-width: 62ch;

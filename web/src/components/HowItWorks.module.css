@@ -7,76 +7,143 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 4.5rem minmax(0, 1fr) 4.5rem minmax(
-      0,
-      1fr
-    );
-  align-items: stretch;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .party {
   display: grid;
-  gap: 0.7rem;
-  align-content: start;
-  padding: 1.2rem 1.2rem 1.4rem;
-  border: 1.5px solid var(--ink);
-  background: var(--paper-lift);
-  box-shadow: 5px 5px 0 var(--ink-b);
-}
-.party:nth-child(3) {
-  box-shadow: 5px 5px 0 var(--ink-a);
+  grid-template-rows: auto auto 1fr;
+  gap: 0.9rem;
+  padding-right: 1.4rem;
 }
 .party h3 {
   font-size: 1.35rem;
+  max-width: 16ch;
 }
 .party p {
-  font-size: 0.98rem;
+  font-size: 1rem;
   color: var(--ink-soft);
+  max-width: 34ch;
 }
 
-.link {
+/* The line the parties sit on. Each rail draws its own piece of it. */
+.rail {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
+  height: 3.2rem;
+  margin-right: -1.4rem;
 }
-.link::before {
+.rail::before {
   content: "";
   position: absolute;
   left: 0;
   right: 0;
   top: 50%;
-  border-top: 3px double var(--ink);
+  border-top: 3px double var(--ink-b);
 }
-.link span {
-  position: relative;
-  padding: 0.15rem 0.3rem;
-  background: var(--paper);
-  font-size: 0.78rem;
+.dot {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 1.1rem;
+  height: 1.1rem;
+  translate: 0 -50%;
+  border-radius: 50%;
+  background: var(--iris);
+  border: 2px solid var(--ink);
+}
+[data-side="program"] .dot {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.label {
+  position: absolute;
+  left: 2rem;
+  right: 1.6rem;
+  bottom: calc(50% + 0.45rem);
+  font-size: 0.9rem;
   line-height: 1.15;
   color: var(--ink-soft);
+}
+
+/* Arrowheads: the owner's line ends pointing at the program, and the
+   agent's line starts pointing at it. */
+[data-side="owner"] .rail::after,
+[data-side="agent"] .rail::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  border: 0.55rem solid transparent;
+}
+[data-side="owner"] .rail::after {
+  right: 0;
+  border-left: 0.9rem solid var(--ink-b);
+  border-right: 0;
+}
+[data-side="agent"] .rail::after {
+  left: 0;
+  border-right: 0.9rem solid var(--ink-a);
+  border-left: 0;
+}
+[data-side="agent"] .rail {
+  margin-right: 0;
+  margin-left: -0.2rem;
+}
+[data-side="agent"] .rail::before {
+  border-top-color: var(--ink-a);
+}
+[data-side="agent"] .dot {
+  left: auto;
+  right: 1.4rem;
+}
+[data-side="agent"] .label {
+  left: 1.6rem;
+  right: 2rem;
+  text-align: right;
 }
 
 @media (max-width: 56rem) {
   .parties {
     grid-template-columns: minmax(0, 1fr);
+    gap: 0.4rem;
   }
-  .link {
-    height: 3.2rem;
-    justify-content: flex-start;
-    padding-left: 2rem;
+  .party {
+    grid-template-rows: auto;
+    grid-template-columns: 3rem minmax(0, 1fr);
+    column-gap: 0.4rem;
+    padding-right: 0;
   }
-  .link::before {
-    left: 1rem;
+  .party h3,
+  .party p {
+    grid-column: 2;
+    max-width: 38ch;
+  }
+  .rail {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    height: auto;
+    margin: 0 !important;
+  }
+  .rail::before {
+    left: 50%;
     right: auto;
     top: 0;
     bottom: 0;
     border-top: 0;
-    border-left: 3px double var(--ink);
+    border-left: 3px double var(--ink-b);
   }
-  .link span {
-    padding-left: 1.4rem;
-    background: none;
+  .dot,
+  [data-side="agent"] .dot {
+    left: 50%;
+    right: auto;
+    top: 0.5rem;
+    translate: -50% 0;
+  }
+  .label {
+    display: none;
+  }
+  [data-side="owner"] .rail::after,
+  [data-side="agent"] .rail::after {
+    display: none;
   }
 }

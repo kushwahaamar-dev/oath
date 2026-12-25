@@ -1,6 +1,6 @@
 import { OATH_IDL } from "@oath-protocol/sdk";
 import type { Metadata } from "next";
-import { headers } from "next/headers";
+import Link from "next/link";
 
 import { CodeBlock } from "@/components/CodeBlock";
 import { HowItWorks } from "@/components/HowItWorks";
@@ -9,7 +9,7 @@ import { OATH_ANSWERS } from "@/lib/answers";
 import type { OathErrorCode } from "@oath-protocol/sdk";
 import { challenge } from "@/lib/challenge";
 import { MCP_COMMAND, RPC_URL } from "@/lib/config";
-import { snippet, stealScript } from "@/lib/snippets";
+import { snippet } from "@/lib/snippets";
 
 import styles from "./page.module.css";
 
@@ -31,10 +31,7 @@ const SECTIONS = [
   ["errors", "Every error"],
 ] as const;
 
-export default async function Docs() {
-  const incoming = await headers();
-  const host = incoming.get("host") ?? "localhost";
-  const site = `${host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https"}://${host}`;
+export default function Docs() {
   const programId = OATH_IDL.address;
 
   return (
@@ -70,17 +67,11 @@ export default async function Docs() {
             machine, under the same kind of limits.
           </p>
           {challenge ? (
-            <>
-              <p>
-                To attack the live oath from your own machine, this script has
-                the key, the purse and the program address already filled in:
-              </p>
-              <CodeBlock
-                code={stealScript(challenge, site)}
-                label="Script that tries to pay from the purse"
-                language="typescript"
-              />
-            </>
+            <p>
+              To attack the live oath from your own machine, the home page has a
+              script with the key, the purse and the program address already
+              filled in. <Link href="/#your-way">Go to the script</Link>.
+            </p>
           ) : null}
         </section>
 

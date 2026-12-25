@@ -18,7 +18,9 @@ describe("clientId", () => {
 
   it("prefers x-real-ip, and shares one bucket when there is nothing to trust", () => {
     expect(
-      clientId(asking({ "x-real-ip": "7.7.7.7", "x-forwarded-for": "1.1.1.1" })),
+      clientId(
+        asking({ "x-real-ip": "7.7.7.7", "x-forwarded-for": "1.1.1.1" }),
+      ),
     ).toBe("7.7.7.7");
     expect(clientId(asking({}))).toBe("shared");
   });

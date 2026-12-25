@@ -1,4 +1,4 @@
-import type { OathAccountView } from "@oath-protocol/sdk";
+import type { OathAccountView, PurseView } from "@oath-protocol/sdk";
 
 import { dollars, longDate, shortAddress } from "./format";
 
@@ -31,4 +31,54 @@ export function termSentences(
   if (types.includes("Delegate"))
     lines[4] = `Allowed actions: ${types.join(", ")}. It may hire sub-agents with narrower oaths.`;
   return lines;
+}
+
+const who = (oath: OathAccountView, names: Record<string, string>) =>
+  oath.allowedRecipients
+    .map((r) => {
+      const address = r.toBase58();
+      return names[address]
+        ? `${names[address]} (${shortAddress(address)})`
+        : shortAddress(address);
+    })
+    .join(", ");
+
+/**
+ * What the agent can still spend: the least of what the owner approved, what
+ * the purse holds and what the oath's own total leaves.
+ */
+export function spendable(oath: OathAccountView, purse: PurseView | null) {
+  const left = oath.spendCap - oath.spent;
+  if (!purse) return left;
+  const least = purse.approved < purse.balance ? purse.approved : purse.balance;
+  return least < left ? least : left;
+}
+
+/** The terms of an oath for the ruled table on its note. */
+export function termRows(
+  oath: OathAccountView,
+  purse: PurseView | null,
+  names: Record<string, string> = {},
+): { label: string; value: string }[] {
+  const count = oath.allowedRecipients.length;
+  return [
+    {
+      label: count === 1 ? "Pays one wallet" : `Pays ${count} wallets`,
+      value: `${who(oath, names)}, and nobody else`,
+    },
+    { label: "Each payment", value: `up to ${dollars(oath.perTxCap)}` },
+    ...(purse
+      ? [
+          {
+            label: "In the purse",
+            value: `${dollars(purse.balance)}, of which the owner approved ${dollars(purse.approved)}`,
+          },
+        ]
+      : []),
+    {
+      label: "Oath total",
+      value: `${dollars(oath.spendCap)}, ${dollars(oath.spent)} spent`,
+    },
+    { label: "Ends", value: longDate(oath.expiry) },
+  ];
 }

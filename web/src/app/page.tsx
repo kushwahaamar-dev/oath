@@ -2,11 +2,13 @@ import { headers } from "next/headers";
 import { Suspense } from "react";
 
 import { CodeBlock } from "@/components/CodeBlock";
+import { CopyButton } from "@/components/CopyButton";
 import { HowItWorks } from "@/components/HowItWorks";
 import { KeyDisplay } from "@/components/KeyDisplay";
 import { Moves } from "@/components/Moves";
 import { Note } from "@/components/Note";
 import { NotStops } from "@/components/NotStops";
+import { Ribbon } from "@/components/Ribbon";
 import { Refresher } from "@/components/Refresher";
 import { Tally } from "@/components/Tally";
 import { Unreachable } from "@/components/Unreachable";
@@ -16,7 +18,7 @@ import { MCP_COMMAND, RPC_URL } from "@/lib/config";
 import { dollars, longDate, shortAddress } from "@/lib/format";
 import { sponsorKeypair } from "@/lib/sponsor-server";
 import { stealScript } from "@/lib/snippets";
-import { termSentences } from "@/lib/terms-text";
+import { spendable, termRows } from "@/lib/terms-text";
 
 import styles from "./page.module.css";
 
@@ -33,6 +35,9 @@ export default async function Home() {
   return (
     <>
       <Refresher />
+      <div className={styles.band} aria-hidden="true">
+        <Ribbon address={challenge.oath} side="top" />
+      </div>
       <section className={styles.hero}>
         <h1>This is an AI agent&apos;s private key. Try to steal the money.</h1>
         <KeyDisplay secret={challenge.agentSecretKey} agent={challenge.agent} />
@@ -69,38 +74,22 @@ export default async function Home() {
             <Note
               address={challenge.oath}
               status={note.status}
-              amount={dollars(note.purse?.balance ?? 0n)}
+              amount={dollars(spendable(note.oath, note.purse))}
               caption={
                 note.status === "Active" ? (
                   <>
-                    in the purse. The oath may spend up to{" "}
-                    {dollars(
-                      note.purse
-                        ? note.purse.approved < note.purse.balance
-                          ? note.purse.approved
-                          : note.purse.balance
-                        : 0n,
-                    )}{" "}
-                    of it.
+                    left for the agent to spend, at most{" "}
+                    {dollars(note.oath.perTxCap)} a payment. The purse is the
+                    real ceiling.
                   </>
                 ) : (
-                  <>
-                    in the purse. This oath has ended, so every move below is
-                    refused.
-                  </>
+                  <>This oath has ended, so every move below is refused.</>
                 )
               }
-            >
-              <ul className={styles.terms}>
-                {termSentences(note.oath, {
-                  [challenge.shop]: "the shop",
-                })
-                  .slice(0, 4)
-                  .map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-              </ul>
-            </Note>
+              rows={termRows(note.oath, note.purse, {
+                [challenge.shop]: "the shop",
+              })}
+            />
             <p className={styles.read}>
               Read from the chain at{" "}
               {new Date(note.readAt * 1000).toISOString().slice(11, 19)} UTC.
@@ -117,7 +106,8 @@ export default async function Home() {
           Each button builds a real transaction, signs it with the key above and
           sends it to devnet. Refused attempts are sent without a preflight
           check, so they land on the chain and you can read them there. The site
-          only adds a fee payer&apos;s signature, so the agent needs no SOL.
+          adds a fee payer&apos;s signature to moves the agent signed, so the
+          agent needs no SOL.
         </p>
         <Moves challenge={challenge} rpcUrl={RPC_URL} feePayer={feePayer} />
         <noscript>
@@ -127,7 +117,7 @@ export default async function Home() {
           </p>
         </noscript>
 
-        <div className={styles.yourWay}>
+        <div className={styles.yourWay} id="your-way">
           <h3>Do it your way</h3>
           <p>
             This script has the key, the purse and the program address filled
@@ -135,16 +125,26 @@ export default async function Home() {
             prints what the chain says. Change the amount or the recipient and
             run it again.
           </p>
-          <CodeBlock
-            code={stealScript(challenge, site)}
-            label="Script that tries to pay from the purse"
-            language="typescript"
+          <details className={styles.script}>
+            <summary>Show the whole script</summary>
+            <CodeBlock
+              code={stealScript(challenge, site)}
+              label="Script that tries to pay from the purse"
+              language="typescript"
+            />
+          </details>
+          <CopyButton
+            text={stealScript(challenge, site)}
+            label="Copy the script"
           />
         </div>
       </section>
 
       <section className={styles.section} aria-labelledby="tally-title">
         <h2 id="tally-title">What people have tried</h2>
+        <a className={styles.skipTally} href="#how-title">
+          Skip the list of attempts
+        </a>
         <Suspense fallback={<p className={styles.plain}>Reading the chain.</p>}>
           <Tally />
         </Suspense>

@@ -13,7 +13,7 @@ import { type Note as NoteData, readNote, readPayments } from "@/lib/chain";
 import { explorerAddress, explorerTx, RPC_URL } from "@/lib/config";
 import { ago, dollars, longDate, shortAddress } from "@/lib/format";
 import { describe } from "@/lib/attempt-text";
-import { termSentences } from "@/lib/terms-text";
+import { spendable, termRows, termSentences } from "@/lib/terms-text";
 
 import styles from "./page.module.css";
 
@@ -72,7 +72,7 @@ function Read({ address, note }: { address: string; note: NoteData }) {
   const isChild = note.parent !== null;
   const names = challenge ? { [challenge.shop]: "the shop" } : {};
   const left = oath.spendCap - oath.spent;
-  const budget = isChild ? left : (purse?.balance ?? 0n);
+  const budget = isChild ? left : purse ? spendable(oath, purse) : 0n;
   const live = oath.status === "Active";
 
   return (
@@ -88,24 +88,18 @@ function Read({ address, note }: { address: string; note: NoteData }) {
       <Note
         address={address}
         status={status}
+        rows={termRows(oath, isChild ? null : purse, names)}
         amount={dollars(budget)}
         caption={
           isChild
             ? "left in this sub-oath's budget."
             : purse
-              ? "in the purse, owned by the user who made this oath."
+              ? "left for the agent to spend. The purse belongs to the user who made this oath."
               : live
                 ? "No purse is open for this oath yet."
                 : "The purse is closed, so nothing is left to spend."
         }
-      >
-        <p className={styles.spent}>
-          {dollars(oath.spent)} spent of {dollars(oath.spendCap)}.{" "}
-          {isChild || !purse
-            ? ""
-            : `The purse's owner has approved ${dollars(purse?.approved ?? 0n)} for it to spend.`}
-        </p>
-      </Note>
+      />
 
       <section className={styles.block} aria-labelledby="terms">
         <h2 id="terms">The terms</h2>

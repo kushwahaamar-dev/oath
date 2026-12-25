@@ -21,51 +21,60 @@ export async function Tally() {
       </p>
     );
   }
+  const shown = attempts.filter((a) => a.kind !== "other");
+  const first = shown.slice(0, 8);
+  const rest = shown.slice(8);
+  const row = (a: (typeof shown)[number]) => (
+    <li key={a.signature} className={styles.row}>
+      <span className={styles.when}>
+        {a.time ? ago(a.time, now) : "a moment ago"}
+      </span>
+      <span className={styles.what}>{describe(a, dollars)}</span>
+      <span className={styles.result} data-refused={a.outcome === "refused"}>
+        {a.outcome === "refused" ? (
+          <>
+            <strong className={styles.refused}>Refused</strong> {a.said}
+            <code>{a.error}</code>
+          </>
+        ) : (
+          "Went through"
+        )}
+      </span>
+      <a
+        className={styles.link}
+        href={explorerTx(a.signature)}
+        target="_blank"
+        rel="noreferrer"
+      >
+        Transaction
+        <span className="visually-hidden"> {a.signature.slice(0, 8)}</span>
+      </a>
+    </li>
+  );
   return (
     <div className={styles.tally}>
       <p className={styles.count}>
-        <span className={styles.number}>{refused.toLocaleString("en-US")}</span>{" "}
-        of the last {counted.toLocaleString("en-US")} transactions involving the
-        agent&apos;s key were refused.{" "}
-        {(counted - refused).toLocaleString("en-US")} went through. Counted from
-        the chain
-        {counted === 1000 ? ", which lists at most 1,000 at a time" : ""}.
+        <span className={styles.number}>{refused.toLocaleString("en-US")}</span>
+        <span>
+          of the last {counted.toLocaleString("en-US")} transactions involving
+          the agent&apos;s key were refused.{" "}
+          {(counted - refused).toLocaleString("en-US")} went through. Counted
+          from the chain
+          {counted === 1000 ? ", which lists at most 1,000 at a time" : ""}.
+          Setup transactions are counted but not listed below.
+        </span>
       </p>
       <ol className={styles.list} aria-label="Most recent attempts">
-        {attempts.map((a) => (
-          <li key={a.signature} className={styles.row}>
-            <span className={styles.when}>
-              {a.time ? ago(a.time, now) : "a moment ago"}
-            </span>
-            <span className={styles.what}>{describe(a, dollars)}</span>
-            <span
-              className={styles.result}
-              data-refused={a.outcome === "refused"}
-            >
-              {a.outcome === "refused" ? (
-                <>
-                  Refused: {a.said}
-                  <code>{a.error}</code>
-                </>
-              ) : (
-                "Went through"
-              )}
-            </span>
-            <a
-              className={styles.link}
-              href={explorerTx(a.signature)}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Transaction
-              <span className="visually-hidden">
-                {" "}
-                {a.signature.slice(0, 8)}
-              </span>
-            </a>
-          </li>
-        ))}
+        {first.map(row)}
       </ol>
+      {rest.length > 0 ? (
+        <details className={styles.more}>
+          <summary>Show {rest.length} older attempts</summary>
+          <ol className={styles.list} aria-label="Older attempts">
+            {rest.map(row)}
+          </ol>
+        </details>
+      ) : null}
     </div>
   );
 }

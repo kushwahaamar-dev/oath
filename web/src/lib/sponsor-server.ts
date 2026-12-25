@@ -18,7 +18,10 @@ export function sponsorKeypair(): Keypair | null {
   return keypair;
 }
 
-const connection = new Connection(RPC_URL, { commitment: "confirmed", fetch: rpcFetch });
+const connection = new Connection(RPC_URL, {
+  commitment: "confirmed",
+  fetch: rpcFetch,
+});
 const cached = new Map<string, { at: number; lamports: number }>();
 
 /** One balance read every few seconds, however many people are asking. */

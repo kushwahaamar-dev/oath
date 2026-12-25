@@ -185,7 +185,7 @@ describe("the sponsor endpoint", () => {
     });
   });
 
-  it("refuses a transaction with no Oath instruction, such as memo spam signed by fresh keys", async () => {
+  it("refuses memo spam signed by fresh keys, and token instructions that are not the challenge's moves", async () => {
     const t = await setup();
     const fresh = [new Keypair(), new Keypair()];
     const spam = noteIx(fresh[0]!.publicKey, [fresh[1]!.publicKey], MEMO);
@@ -198,11 +198,21 @@ describe("the sponsor endpoint", () => {
       );
       expect(await response.json()).toMatchObject({ reason });
     }
-    const tokenOnly = noteIx(note.publicKey, [], TOKEN_PROGRAM_ID);
-    const only = await t.ask(
-      transaction(t.sponsor.publicKey, [tokenOnly], [note]),
+    const approve = (tag: number) =>
+      new TransactionInstruction({
+        programId: TOKEN_PROGRAM_ID,
+        keys: [{ pubkey: note.publicKey, isSigner: true, isWritable: false }],
+        data: Buffer.from([tag]),
+      });
+    // Approve is one of the challenge's moves. SetAuthority is not.
+    const move = await t.ask(
+      transaction(t.sponsor.publicKey, [approve(4)], [note]),
     );
-    expect(await only.json()).toMatchObject({ reason: "no-oath-instruction" });
+    expect(move.status).toBe(200);
+    const other = await t.ask(
+      transaction(t.sponsor.publicKey, [approve(6)], [note]),
+    );
+    expect(await other.json()).toMatchObject({ reason: "program-not-allowed" });
   });
 
   it("refuses an Oath instruction the agent did not sign for", async () => {
@@ -232,9 +242,7 @@ describe("the sponsor endpoint", () => {
     expect(await far.json()).toMatchObject({ reason: "malformed" });
     tx.message.compiledInstructions[0]!.programIdIndex = 2;
     tx.message.compiledInstructions[0]!.accountKeyIndexes = [99];
-    const account = await t.ask(
-      Buffer.from(tx.serialize()).toString("base64"),
-    );
+    const account = await t.ask(Buffer.from(tx.serialize()).toString("base64"));
     expect(await account.json()).toMatchObject({ reason: "malformed" });
   });
 

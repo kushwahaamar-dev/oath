@@ -25,6 +25,11 @@
   --thread: 1.35rem;
   --gutter: clamp(1rem, 4vw, 3rem);
   --wide: 76rem;
+  /* The column is centred once the window is wider than the page. */
+  --left: max(
+    calc(var(--thread) + var(--gutter)),
+    calc((100% - var(--wide)) / 2)
+  );
 }
 
 :root[data-theme="light"] {
@@ -147,21 +152,43 @@ button {
   }
 }
 
+body {
+  position: relative;
+}
+
 .fibres {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: -1;
   width: 100%;
   height: 100%;
   pointer-events: none;
   fill: none;
-  stroke-width: 0.16;
   stroke-linecap: round;
-  opacity: light-dark(0.22, 0.6);
+  opacity: light-dark(0.3, 0.4);
+  --right: min(var(--left) + var(--wide), 100% - var(--gutter));
+  -webkit-mask-image: linear-gradient(
+    to right,
+    #000 var(--left),
+    transparent var(--left),
+    transparent var(--right),
+    #000 var(--right)
+  );
+  mask-image: linear-gradient(
+    to right,
+    #000 var(--left),
+    transparent var(--left),
+    transparent var(--right),
+    #000 var(--right)
+  );
 }
 .fibres path {
-  vector-effect: non-scaling-stroke;
-  stroke-width: 1.1px;
+  stroke-width: 1.2px;
+}
+@media (max-width: 37.5rem) {
+  .fibres {
+    display: none;
+  }
 }
 .fibre-a {
   stroke: var(--ink-a);

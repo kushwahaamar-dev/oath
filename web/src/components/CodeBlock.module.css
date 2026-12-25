@@ -24,3 +24,12 @@
   gap: 1rem;
   align-items: center;
 }
+
+/* A one-line command should wrap, not hide its end behind a scrollbar. */
+.block pre[data-language="shell"] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.block pre[data-language="shell"] code {
+  overflow-wrap: anywhere;
+}

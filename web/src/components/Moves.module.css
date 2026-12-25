@@ -3,26 +3,23 @@
   margin: 0;
   padding: 0;
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: clamp(1.5rem, 4vw, 4rem);
+  border-bottom: 1px solid var(--rule);
 }
 
 .move {
   display: grid;
-  grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
-  gap: 0.8rem 3rem;
-  padding-block: 1.5rem;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1rem;
+  padding-block: 1.4rem;
   border-top: 1px solid var(--rule);
-}
-.move:last-child {
-  border-bottom: 1px solid var(--rule);
 }
 
 @media (max-width: 52rem) {
-  .move {
+  .list {
     grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-  }
-  .answer:not(:empty) {
-    margin-top: 1rem;
   }
 }
 
@@ -80,8 +77,8 @@
   max-width: 34ch;
 }
 
-.answer {
-  align-self: center;
+.answer:empty {
+  display: none;
 }
 
 .busy {

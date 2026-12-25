@@ -35,7 +35,7 @@
   gap: 3.5rem;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  max-width: 52rem;
+  max-width: 58rem;
 }
 .body h1 {
   font-size: clamp(2.4rem, 5vw, 3.8rem);
@@ -96,7 +96,16 @@
     position: static;
   }
   .side ul {
-    grid-auto-flow: row;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 1.2rem;
+    border-left: 0;
+  }
+  .side a {
+    padding: 0.3rem 0;
+    margin-left: 0;
+    border-left: 0;
+    border-bottom: 2px solid var(--rule-soft);
   }
   .errors > div {
     grid-template-columns: minmax(0, 1fr);

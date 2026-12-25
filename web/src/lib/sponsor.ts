@@ -16,9 +16,12 @@ export const MAX_MICRO_LAMPORTS_PER_UNIT = 1_000;
 export const MIN_SPONSOR_LAMPORTS = 5_000_000;
 
 const OATH = DEFAULT_PROGRAM_ID.toBase58();
+const TOKEN = TOKEN_PROGRAM_ID.toBase58();
+/** The token instructions the challenge's moves use: Approve and Transfer, plain and checked. */
+const TOKEN_MOVES = new Set([3, 4, 12, 13]);
 const ALLOWED_PROGRAMS = new Set([
   OATH,
-  TOKEN_PROGRAM_ID.toBase58(),
+  TOKEN,
   ComputeBudgetProgram.programId.toBase58(),
 ]);
 /** Enough for the oath's own accounts and nothing like a whole-account scan. */
@@ -31,7 +34,6 @@ export type Refusal =
   | "too-many-signatures"
   | "too-many-instructions"
   | "program-not-allowed"
-  | "no-oath-instruction"
   | "agent-must-sign"
   | "malformed"
   | "compute-budget";
@@ -44,9 +46,7 @@ export const REFUSAL_TEXT: Record<Refusal, string> = {
   "too-many-signatures": `At most ${MAX_SIGNATURES} signatures, the fee payer's included.`,
   "too-many-instructions": `At most ${MAX_INSTRUCTIONS} instructions.`,
   "program-not-allowed":
-    "Only the Oath program, the token program and compute budget instructions are accepted.",
-  "no-oath-instruction":
-    "The transaction must contain at least one instruction for the Oath program.",
+    "Only Oath instructions, token approve and transfer instructions, and compute budget instructions are accepted.",
   "agent-must-sign": "The challenge agent's key must be one of the signers.",
   malformed: "The transaction refers to accounts it does not list.",
   "compute-budget": `Ask for at most ${MAX_COMPUTE_UNITS} compute units and ${MAX_MICRO_LAMPORTS_PER_UNIT} micro-lamports per unit.`,
@@ -72,7 +72,6 @@ export function refusalFor(
   }
   const signers = keys.slice(0, message.header.numRequiredSignatures);
   if (!signers.some((key) => key.equals(agent))) return "agent-must-sign";
-  let oathInstructions = 0;
   for (const ix of message.compiledInstructions) {
     const program = keys[ix.programIdIndex];
     if (!program || ix.accountKeyIndexes.some((i) => i >= keys.length)) {
@@ -83,9 +82,10 @@ export function refusalFor(
     }
     const id = program.toBase58();
     if (!ALLOWED_PROGRAMS.has(id)) return "program-not-allowed";
-    if (id === OATH) oathInstructions++;
+    if (id === TOKEN && !TOKEN_MOVES.has(ix.data[0] ?? -1)) {
+      return "program-not-allowed";
+    }
   }
-  if (oathInstructions === 0) return "no-oath-instruction";
   return computeBudgetRefusal(tx);
 }
 

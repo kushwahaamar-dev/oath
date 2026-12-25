@@ -4,5 +4,5 @@ import { redirect } from "next/navigation";
 export function GET(request: Request) {
   const address =
     new URL(request.url).searchParams.get("address")?.trim() ?? "";
-  redirect(`/oath/${encodeURIComponent(address)}`);
+  redirect(address ? `/oath/${encodeURIComponent(address)}` : "/oath/none");
 }

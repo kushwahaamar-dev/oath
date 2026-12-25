@@ -62,3 +62,16 @@ describe("the rosette", () => {
     expect(punchedWord("ended")).toEqual(punchedWord("ENDED"));
   });
 });
+
+describe("the wave tint", () => {
+  it("is drawn from the address alone and differs between oaths", async () => {
+    const { latheLines } = await import("../src/lib/lathework");
+    expect(latheLines(A)).toEqual(latheLines(A));
+    expect(latheLines(A)).not.toEqual(latheLines(B));
+    expect(latheLines(A)).toHaveLength(44);
+  });
+
+  it("has the letters to punch the word void", () => {
+    expect(punchedWord("void").holes.length).toBeGreaterThan(40);
+  });
+});
