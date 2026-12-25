@@ -30,7 +30,8 @@
     "@noble/hashes": "^1.8.0",
     "@solana/spl-token": "^0.4.15",
     "@solana/web3.js": "^1.95.3",
-    "bn.js": "^5.2.1"
+    "bn.js": "^5.2.1",
+    "bs58": "^6.0.0"
   },
   "devDependencies": {
     "@types/bn.js": "^5.1.5"

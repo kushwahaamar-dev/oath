@@ -113,12 +113,17 @@ const messageOf = (err: unknown) =>
 
 const ERRORS = OATH_IDL.errors.map((e) => ({
   name: (e.name[0]!.toUpperCase() + e.name.slice(1)) as OathErrorCode,
+  code: e.code,
   hex: `custom program error: 0x${e.code.toString(16)}`,
 }));
 
 /** Find the program's error in a failed transaction's message or logs. */
 export function errorCodeIn(text: string): OathErrorCode | undefined {
   return ERRORS.find(
-    (e) => text.includes(`Error Code: ${e.name}.`) || text.includes(e.hex),
+    (e) =>
+      text.includes(`Error Code: ${e.name}.`) ||
+      text.includes(e.hex) ||
+      // How a transaction that failed after it was sent reports the code.
+      text.includes(`"Custom":${e.code}}`),
   )?.name;
 }

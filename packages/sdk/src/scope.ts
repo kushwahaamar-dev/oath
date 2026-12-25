@@ -8,6 +8,8 @@ import type {
   ScopeCheckResult,
 } from "./types.js";
 
+const U64_MAX = 2n ** 64n - 1n;
+
 /**
  * The program's scope check, run locally. It saves a failed transaction and
  * gives a readable reason. The program decides.
@@ -86,6 +88,13 @@ export function verifyActionScope(
   }
 
   const newSpent = oath.spent + intent.amount;
+  if (newSpent > U64_MAX) {
+    return {
+      allowed: false,
+      code: "MathOverflow",
+      reason: `Cumulative spend ${newSpent} does not fit in 64 bits.`,
+    };
+  }
   if (newSpent > oath.spendCap) {
     return {
       allowed: false,

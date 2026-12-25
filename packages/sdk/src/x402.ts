@@ -107,6 +107,12 @@ export class OathPaymentScheme {
       client.fetchOath(oathPda),
       client.fetchChain(oathPda),
     ]);
+    // BigInt() would also read "0x10" and " 5 ", which no other x402 code does.
+    if (!/^\d+$/.test(requirements.amount)) {
+      throw new Error(
+        `The shop's amount is not a whole number: ${requirements.amount}`,
+      );
+    }
     const payment = {
       actionType: "Payment" as const,
       recipient: new PublicKey(requirements.payTo),
@@ -138,7 +144,20 @@ export class OathPaymentScheme {
     }
 
     const rootPda = chain.at(-1)?.parentOath ?? oathPda;
-    const root = chain.length ? await client.fetchOath(rootPda) : oath;
+    // The program stops a sub-oath the moment any oath above it ends.
+    const above = await Promise.all(
+      chain.map((link) => client.fetchOath(link.parentOath)),
+    );
+    const now = Math.floor(Date.now() / 1000);
+    if (above.some((a) => !a || a.status !== "Active" || now >= a.expiry)) {
+      throw new OathViolationError({
+        code: "ParentOathInactive",
+        message: "An oath above this one has ended.",
+        oathPda: oathPda.toBase58(),
+        intent: payment,
+      });
+    }
+    const root = above.at(-1) ?? oath;
     const purse = root && (await client.fetchPurse(root.user, rootPda));
     if (!purse) throw new Error("This oath has no purse to pay from");
     if (purse.mint.toBase58() !== requirements.asset) {
@@ -222,7 +241,20 @@ export function createOathFetch(
       "payment-signature",
       encode({ x402Version, resource: required.resource, accepted, payload }),
     );
-    return send(request);
+
+    // Send the payment only to the site that asked for it, and follow no
+    // redirect: a redirect would carry the signed payment to another host.
+    const paid = new Request(first.url || request.url, request);
+    const response = await send(new Request(paid, { redirect: "manual" }));
+    if (
+      response.type === "opaqueredirect" ||
+      (response.status >= 300 && response.status < 400)
+    ) {
+      throw new Error(
+        `${site} redirected the paid request; nothing was followed`,
+      );
+    }
+    return response;
   };
 }
 

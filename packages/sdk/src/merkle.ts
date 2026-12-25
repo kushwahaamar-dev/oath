@@ -2,8 +2,15 @@ import { sha256 } from "@noble/hashes/sha2";
 
 import { DOMAIN_LEAF_PREFIX } from "./constants.js";
 
+// The program trims Unicode white space and lowercases ASCII letters only.
+// JavaScript's `trim` also strips U+FEFF but not U+0085, and `toLowerCase`
+// changes letters like "K" (Kelvin sign) and "İ", so neither can be used.
+const SPACE =
+  "\\t-\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+const TRIM = new RegExp(`^[${SPACE}]+|[${SPACE}]+$`, "g");
+
 export function normalizeDomain(domain: string): string {
-  return domain.trim().toLowerCase();
+  return domain.replace(TRIM, "").replace(/[A-Z]/g, (c) => c.toLowerCase());
 }
 
 export function domainLeaf(domain: string): Uint8Array {

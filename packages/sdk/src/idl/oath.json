@@ -12,16 +12,7 @@
       "docs": [
         "Mark a sub-oath revoked once its parent has ended. Permissionless."
       ],
-      "discriminator": [
-        223,
-        101,
-        185,
-        185,
-        174,
-        103,
-        208,
-        126
-      ],
+      "discriminator": [223, 101, 185, 185, 174, 103, 208, 126],
       "accounts": [
         {
           "name": "caller",
@@ -40,18 +31,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  100,
-                  101,
-                  108,
-                  101,
-                  103,
-                  97,
-                  116,
-                  105,
-                  111,
-                  110
-                ]
+                "value": [100, 101, 108, 101, 103, 97, 116, 105, 111, 110]
               },
               {
                 "kind": "account",
@@ -63,9 +43,7 @@
         {
           "name": "agent",
           "writable": true,
-          "relations": [
-            "child_oath"
-          ]
+          "relations": ["child_oath"]
         },
         {
           "name": "child_stake_vault",
@@ -74,13 +52,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
+                "value": [118, 97, 117, 108, 116]
               },
               {
                 "kind": "account",
@@ -98,27 +70,14 @@
     },
     {
       "name": "close_oath",
-      "docs": [
-        "Reclaim the rent of a finished oath after its expiry."
-      ],
-      "discriminator": [
-        182,
-        23,
-        110,
-        114,
-        79,
-        79,
-        45,
-        12
-      ],
+      "docs": ["Reclaim the rent of a finished oath after its expiry."],
+      "discriminator": [182, 23, 110, 114, 79, 79, 45, 12],
       "accounts": [
         {
           "name": "user",
           "writable": true,
           "signer": true,
-          "relations": [
-            "oath"
-          ]
+          "relations": ["oath"]
         },
         {
           "name": "oath",
@@ -131,13 +90,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
+                "value": [118, 97, 117, 108, 116]
               },
               {
                 "kind": "account",
@@ -152,18 +105,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  100,
-                  101,
-                  108,
-                  101,
-                  103,
-                  97,
-                  116,
-                  105,
-                  111,
-                  110
-                ]
+                "value": [100, 101, 108, 101, 103, 97, 116, 105, 111, 110]
               },
               {
                 "kind": "account",
@@ -181,19 +123,8 @@
     },
     {
       "name": "create_oath",
-      "docs": [
-        "Create an oath. Both the user and the agent must sign."
-      ],
-      "discriminator": [
-        18,
-        53,
-        143,
-        138,
-        106,
-        66,
-        255,
-        195
-      ],
+      "docs": ["Create an oath. Both the user and the agent must sign."],
+      "discriminator": [18, 53, 143, 138, 106, 66, 255, 195],
       "accounts": [
         {
           "name": "user",
@@ -212,12 +143,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  111,
-                  97,
-                  116,
-                  104
-                ]
+                "value": [111, 97, 116, 104]
               },
               {
                 "kind": "account",
@@ -241,13 +167,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
+                "value": [118, 97, 117, 108, 116]
               },
               {
                 "kind": "account",
@@ -258,21 +178,12 @@
         },
         {
           "name": "config",
-          "docs": [
-            "be skipped; read with `load_if_initialized`."
-          ],
+          "docs": ["be skipped; read with `load_if_initialized`."],
           "pda": {
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
+                "value": [99, 111, 110, 102, 105, 103]
               }
             ]
           }
@@ -284,13 +195,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  97,
-                  103,
-                  101,
-                  110,
-                  116
-                ]
+                "value": [97, 103, 101, 110, 116]
               },
               {
                 "kind": "account",
@@ -320,16 +225,7 @@
       "docs": [
         "Give a sub-agent a narrower oath, with its budget taken from this one."
       ],
-      "discriminator": [
-        252,
-        81,
-        175,
-        113,
-        49,
-        253,
-        50,
-        67
-      ],
+      "discriminator": [252, 81, 175, 113, 49, 253, 50, 67],
       "accounts": [
         {
           "name": "delegator",
@@ -361,18 +257,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  100,
-                  101,
-                  108,
-                  101,
-                  103,
-                  97,
-                  116,
-                  105,
-                  111,
-                  110
-                ]
+                "value": [100, 101, 108, 101, 103, 97, 116, 105, 111, 110]
               },
               {
                 "kind": "account",
@@ -387,14 +272,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
+                "value": [99, 111, 110, 102, 105, 103]
               }
             ]
           }
@@ -406,12 +284,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  111,
-                  97,
-                  116,
-                  104
-                ]
+                "value": [111, 97, 116, 104]
               },
               {
                 "kind": "account",
@@ -435,13 +308,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
+                "value": [118, 97, 117, 108, 116]
               },
               {
                 "kind": "account",
@@ -457,18 +324,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  100,
-                  101,
-                  108,
-                  101,
-                  103,
-                  97,
-                  116,
-                  105,
-                  111,
-                  110
-                ]
+                "value": [100, 101, 108, 101, 103, 97, 116, 105, 111, 110]
               },
               {
                 "kind": "account",
@@ -484,13 +340,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  97,
-                  103,
-                  101,
-                  110,
-                  116
-                ]
+                "value": [97, 103, 101, 110, 116]
               },
               {
                 "kind": "account",
@@ -517,10 +367,7 @@
           "name": "domains_proof",
           "type": {
             "vec": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           }
         }
@@ -532,16 +379,7 @@
         "Return the stake once the oath has expired and the claim window has",
         "passed. Permissionless."
       ],
-      "discriminator": [
-        229,
-        207,
-        133,
-        102,
-        85,
-        31,
-        242,
-        161
-      ],
+      "discriminator": [229, 207, 133, 102, 85, 31, 242, 161],
       "accounts": [
         {
           "name": "keeper",
@@ -555,9 +393,7 @@
         {
           "name": "agent",
           "writable": true,
-          "relations": [
-            "oath"
-          ]
+          "relations": ["oath"]
         },
         {
           "name": "stake_vault",
@@ -566,13 +402,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
+                "value": [118, 97, 117, 108, 116]
               },
               {
                 "kind": "account",
@@ -587,14 +417,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
+                "value": [99, 111, 110, 102, 105, 103]
               }
             ]
           }
@@ -611,23 +434,12 @@
       "docs": [
         "The user raises caps, extends expiry or adds recipients. Root oaths only."
       ],
-      "discriminator": [
-        42,
-        250,
-        213,
-        156,
-        204,
-        76,
-        250,
-        245
-      ],
+      "discriminator": [42, 250, 213, 156, 204, 76, 250, 245],
       "accounts": [
         {
           "name": "user",
           "signer": true,
-          "relations": [
-            "oath"
-          ]
+          "relations": ["oath"]
         },
         {
           "name": "oath",
@@ -643,18 +455,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  100,
-                  101,
-                  108,
-                  101,
-                  103,
-                  97,
-                  116,
-                  105,
-                  111,
-                  110
-                ]
+                "value": [100, 101, 108, 101, 103, 97, 116, 105, 111, 110]
               },
               {
                 "kind": "account",
@@ -680,23 +481,12 @@
       "docs": [
         "The user confirms the job is done. The stake returns to the agent."
       ],
-      "discriminator": [
-        182,
-        44,
-        204,
-        190,
-        123,
-        246,
-        104,
-        14
-      ],
+      "discriminator": [182, 44, 204, 190, 123, 246, 104, 14],
       "accounts": [
         {
           "name": "user",
           "signer": true,
-          "relations": [
-            "oath"
-          ]
+          "relations": ["oath"]
         },
         {
           "name": "oath",
@@ -705,9 +495,7 @@
         {
           "name": "agent",
           "writable": true,
-          "relations": [
-            "oath"
-          ]
+          "relations": ["oath"]
         },
         {
           "name": "stake_vault",
@@ -716,13 +504,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
+                "value": [118, 97, 117, 108, 116]
               },
               {
                 "kind": "account",
@@ -733,21 +515,13 @@
         },
         {
           "name": "agent_profile",
-          "docs": [
-            "left off its record; updated only if it was registered."
-          ],
+          "docs": ["left off its record; updated only if it was registered."],
           "writable": true,
           "pda": {
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  97,
-                  103,
-                  101,
-                  110,
-                  116
-                ]
+                "value": [97, 103, 101, 110, 116]
               },
               {
                 "kind": "account",
@@ -769,16 +543,7 @@
       "docs": [
         "Set the judge, keeper fee and minimum stake. Upgrade authority only."
       ],
-      "discriminator": [
-        208,
-        127,
-        21,
-        1,
-        194,
-        190,
-        196,
-        70
-      ],
+      "discriminator": [208, 127, 21, 1, 194, 190, 196, 70],
       "accounts": [
         {
           "name": "authority",
@@ -792,14 +557,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
+                "value": [99, 111, 110, 102, 105, 103]
               }
             ]
           }
@@ -814,76 +572,18 @@
               {
                 "kind": "const",
                 "value": [
-                  22,
-                  3,
-                  62,
-                  86,
-                  189,
-                  181,
-                  202,
-                  175,
-                  137,
-                  34,
-                  43,
-                  60,
-                  9,
-                  157,
-                  166,
-                  152,
-                  225,
-                  62,
-                  49,
-                  141,
-                  105,
-                  235,
-                  32,
-                  146,
-                  82,
-                  46,
-                  126,
-                  100,
-                  99,
-                  7,
-                  59,
-                  112
+                  22, 3, 62, 86, 189, 181, 202, 175, 137, 34, 43, 60, 9, 157,
+                  166, 152, 225, 62, 49, 141, 105, 235, 32, 146, 82, 46, 126,
+                  100, 99, 7, 59, 112
                 ]
               }
             ],
             "program": {
               "kind": "const",
               "value": [
-                2,
-                168,
-                246,
-                145,
-                78,
-                136,
-                161,
-                176,
-                226,
-                16,
-                21,
-                62,
-                247,
-                99,
-                174,
-                43,
-                0,
-                194,
-                185,
-                61,
-                22,
-                193,
-                36,
-                210,
-                192,
-                83,
-                122,
-                16,
-                4,
-                128,
-                0,
-                0
+                2, 168, 246, 145, 78, 136, 161, 176, 226, 16, 21, 62, 247, 99,
+                174, 43, 0, 194, 185, 61, 22, 193, 36, 210, 192, 83, 122, 16, 4,
+                128, 0, 0
               ]
             }
           }
@@ -906,26 +606,13 @@
     },
     {
       "name": "pay",
-      "docs": [
-        "Pay an allowed recipient from the purse."
-      ],
-      "discriminator": [
-        119,
-        18,
-        216,
-        65,
-        192,
-        117,
-        122,
-        220
-      ],
+      "docs": ["Pay an allowed recipient from the purse."],
+      "discriminator": [119, 18, 216, 65, 192, 117, 122, 220],
       "accounts": [
         {
           "name": "agent",
           "signer": true,
-          "relations": [
-            "oath"
-          ]
+          "relations": ["oath"]
         },
         {
           "name": "oath",
@@ -967,23 +654,12 @@
         "Declare an action the chain cannot perform, such as an API call. Moves",
         "no money. Reverts if the oath does not allow it."
       ],
-      "discriminator": [
-        153,
-        153,
-        235,
-        171,
-        52,
-        54,
-        196,
-        145
-      ],
+      "discriminator": [153, 153, 235, 171, 52, 54, 196, 145],
       "accounts": [
         {
           "name": "agent",
           "signer": true,
-          "relations": [
-            "oath"
-          ]
+          "relations": ["oath"]
         },
         {
           "name": "oath",
@@ -1006,24 +682,13 @@
       "docs": [
         "`record_action` plus an `ActionReceipt` account other programs can read."
       ],
-      "discriminator": [
-        151,
-        64,
-        125,
-        0,
-        216,
-        235,
-        218,
-        141
-      ],
+      "discriminator": [151, 64, 125, 0, 216, 235, 218, 141],
       "accounts": [
         {
           "name": "agent",
           "writable": true,
           "signer": true,
-          "relations": [
-            "oath"
-          ]
+          "relations": ["oath"]
         },
         {
           "name": "oath",
@@ -1036,15 +701,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  114,
-                  101,
-                  99,
-                  101,
-                  105,
-                  112,
-                  116
-                ]
+                "value": [114, 101, 99, 101, 105, 112, 116]
               },
               {
                 "kind": "account",
@@ -1075,19 +732,8 @@
     },
     {
       "name": "register_agent",
-      "docs": [
-        "Register or update an agent's public name and record."
-      ],
-      "discriminator": [
-        135,
-        157,
-        66,
-        195,
-        2,
-        113,
-        175,
-        30
-      ],
+      "docs": ["Register or update an agent's public name and record."],
+      "discriminator": [135, 157, 66, 195, 2, 113, 175, 30],
       "accounts": [
         {
           "name": "authority",
@@ -1105,13 +751,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  97,
-                  103,
-                  101,
-                  110,
-                  116
-                ]
+                "value": [97, 103, 101, 110, 116]
               },
               {
                 "kind": "account",
@@ -1138,26 +778,13 @@
     },
     {
       "name": "revoke_oath",
-      "docs": [
-        "The user ends the oath now. The stake returns to the agent."
-      ],
-      "discriminator": [
-        29,
-        115,
-        17,
-        59,
-        16,
-        58,
-        93,
-        242
-      ],
+      "docs": ["The user ends the oath now. The stake returns to the agent."],
+      "discriminator": [29, 115, 17, 59, 16, 58, 93, 242],
       "accounts": [
         {
           "name": "user",
           "signer": true,
-          "relations": [
-            "oath"
-          ]
+          "relations": ["oath"]
         },
         {
           "name": "oath",
@@ -1165,13 +792,9 @@
         },
         {
           "name": "agent",
-          "docs": [
-            "`has_one = agent` on the oath account."
-          ],
+          "docs": ["`has_one = agent` on the oath account."],
           "writable": true,
-          "relations": [
-            "oath"
-          ]
+          "relations": ["oath"]
         },
         {
           "name": "stake_vault",
@@ -1180,13 +803,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
+                "value": [118, 97, 117, 108, 116]
               },
               {
                 "kind": "account",
@@ -1197,21 +814,13 @@
         },
         {
           "name": "agent_profile",
-          "docs": [
-            "left off its record; updated only if it was registered."
-          ],
+          "docs": ["left off its record; updated only if it was registered."],
           "writable": true,
           "pda": {
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  97,
-                  103,
-                  101,
-                  110,
-                  116
-                ]
+                "value": [97, 103, 101, 110, 116]
               },
               {
                 "kind": "account",
@@ -1233,26 +842,13 @@
       "docs": [
         "Return a finished sub-oath's unspent budget to its parent. Permissionless."
       ],
-      "discriminator": [
-        179,
-        212,
-        57,
-        132,
-        185,
-        243,
-        133,
-        89
-      ],
+      "discriminator": [179, 212, 57, 132, 185, 243, 133, 89],
       "accounts": [
         {
           "name": "parent_oath",
-          "docs": [
-            "read with `load_if_initialized`."
-          ],
+          "docs": ["read with `load_if_initialized`."],
           "writable": true,
-          "relations": [
-            "delegation_link"
-          ]
+          "relations": ["delegation_link"]
         },
         {
           "name": "child_oath"
@@ -1264,18 +860,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  100,
-                  101,
-                  108,
-                  101,
-                  103,
-                  97,
-                  116,
-                  105,
-                  111,
-                  110
-                ]
+                "value": [100, 101, 108, 101, 103, 97, 116, 105, 111, 110]
               },
               {
                 "kind": "account",
@@ -1287,9 +872,7 @@
         {
           "name": "delegator",
           "writable": true,
-          "relations": [
-            "delegation_link"
-          ]
+          "relations": ["delegation_link"]
         }
       ],
       "args": []
@@ -1299,16 +882,7 @@
       "docs": [
         "Carry out the judge's signed ruling on the agent's stake. Permissionless."
       ],
-      "discriminator": [
-        204,
-        141,
-        18,
-        161,
-        8,
-        177,
-        92,
-        142
-      ],
+      "discriminator": [204, 141, 18, 161, 8, 177, 92, 142],
       "accounts": [
         {
           "name": "slasher",
@@ -1322,16 +896,12 @@
         {
           "name": "user",
           "writable": true,
-          "relations": [
-            "oath"
-          ]
+          "relations": ["oath"]
         },
         {
           "name": "agent",
           "writable": true,
-          "relations": [
-            "oath"
-          ]
+          "relations": ["oath"]
         },
         {
           "name": "stake_vault",
@@ -1340,13 +910,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
+                "value": [118, 97, 117, 108, 116]
               },
               {
                 "kind": "account",
@@ -1357,49 +921,30 @@
         },
         {
           "name": "instructions_sysvar",
-          "docs": [
-            "caller cannot substitute a crafted account."
-          ],
+          "docs": ["caller cannot substitute a crafted account."],
           "address": "Sysvar1nstructions1111111111111111111111111"
         },
         {
           "name": "config",
-          "docs": [
-            "bypassed; read with `load_if_initialized`."
-          ],
+          "docs": ["bypassed; read with `load_if_initialized`."],
           "pda": {
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
+                "value": [99, 111, 110, 102, 105, 103]
               }
             ]
           }
         },
         {
           "name": "agent_profile",
-          "docs": [
-            "left off its record; updated only if it was registered."
-          ],
+          "docs": ["left off its record; updated only if it was registered."],
           "writable": true,
           "pda": {
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  97,
-                  103,
-                  101,
-                  110,
-                  116
-                ]
+                "value": [97, 103, 101, 110, 116]
               },
               {
                 "kind": "account",
@@ -1427,26 +972,13 @@
     },
     {
       "name": "update_config",
-      "docs": [
-        "Change the config. Config authority only."
-      ],
-      "discriminator": [
-        29,
-        158,
-        252,
-        191,
-        10,
-        83,
-        219,
-        99
-      ],
+      "docs": ["Change the config. Config authority only."],
+      "discriminator": [29, 158, 252, 191, 10, 83, 219, 99],
       "accounts": [
         {
           "name": "authority",
           "signer": true,
-          "relations": [
-            "config"
-          ]
+          "relations": ["config"]
         },
         {
           "name": "config",
@@ -1455,14 +987,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
+                "value": [99, 111, 110, 102, 105, 103]
               }
             ]
           }
@@ -1483,265 +1008,85 @@
   "accounts": [
     {
       "name": "ActionReceipt",
-      "discriminator": [
-        52,
-        35,
-        16,
-        111,
-        195,
-        40,
-        16,
-        69
-      ]
+      "discriminator": [52, 35, 16, 111, 195, 40, 16, 69]
     },
     {
       "name": "AgentProfile",
-      "discriminator": [
-        60,
-        227,
-        42,
-        24,
-        0,
-        87,
-        86,
-        205
-      ]
+      "discriminator": [60, 227, 42, 24, 0, 87, 86, 205]
     },
     {
       "name": "DelegationLink",
-      "discriminator": [
-        51,
-        25,
-        139,
-        198,
-        194,
-        4,
-        196,
-        209
-      ]
+      "discriminator": [51, 25, 139, 198, 194, 4, 196, 209]
     },
     {
       "name": "Oath",
-      "discriminator": [
-        222,
-        97,
-        48,
-        50,
-        185,
-        60,
-        175,
-        24
-      ]
+      "discriminator": [222, 97, 48, 50, 185, 60, 175, 24]
     },
     {
       "name": "ProtocolConfig",
-      "discriminator": [
-        207,
-        91,
-        250,
-        28,
-        152,
-        179,
-        215,
-        209
-      ]
+      "discriminator": [207, 91, 250, 28, 152, 179, 215, 209]
     }
   ],
   "events": [
     {
       "name": "ActionReceiptCreated",
-      "discriminator": [
-        212,
-        161,
-        183,
-        5,
-        190,
-        238,
-        116,
-        145
-      ]
+      "discriminator": [212, 161, 183, 5, 190, 238, 116, 145]
     },
     {
       "name": "ActionRecorded",
-      "discriminator": [
-        115,
-        16,
-        23,
-        116,
-        227,
-        176,
-        247,
-        96
-      ]
+      "discriminator": [115, 16, 23, 116, 227, 176, 247, 96]
     },
     {
       "name": "AgentRegistered",
-      "discriminator": [
-        191,
-        78,
-        217,
-        54,
-        232,
-        100,
-        189,
-        85
-      ]
+      "discriminator": [191, 78, 217, 54, 232, 100, 189, 85]
     },
     {
       "name": "ConfigUpdated",
-      "discriminator": [
-        40,
-        241,
-        230,
-        122,
-        11,
-        19,
-        198,
-        194
-      ]
+      "discriminator": [40, 241, 230, 122, 11, 19, 198, 194]
     },
     {
       "name": "DelegationCascadeRevoked",
-      "discriminator": [
-        81,
-        209,
-        183,
-        37,
-        250,
-        248,
-        145,
-        32
-      ]
+      "discriminator": [81, 209, 183, 37, 250, 248, 145, 32]
     },
     {
       "name": "DelegationSettled",
-      "discriminator": [
-        118,
-        156,
-        81,
-        237,
-        111,
-        131,
-        217,
-        120
-      ]
+      "discriminator": [118, 156, 81, 237, 111, 131, 217, 120]
     },
     {
       "name": "OathClosed",
-      "discriminator": [
-        215,
-        66,
-        54,
-        178,
-        95,
-        178,
-        153,
-        62
-      ]
+      "discriminator": [215, 66, 54, 178, 95, 178, 153, 62]
     },
     {
       "name": "OathCreated",
-      "discriminator": [
-        165,
-        157,
-        51,
-        209,
-        94,
-        123,
-        115,
-        117
-      ]
+      "discriminator": [165, 157, 51, 209, 94, 123, 115, 117]
     },
     {
       "name": "OathDelegated",
-      "discriminator": [
-        40,
-        208,
-        50,
-        207,
-        12,
-        245,
-        226,
-        176
-      ]
+      "discriminator": [40, 208, 50, 207, 12, 245, 226, 176]
     },
     {
       "name": "OathExpiredEvent",
-      "discriminator": [
-        121,
-        199,
-        165,
-        199,
-        54,
-        234,
-        188,
-        46
-      ]
+      "discriminator": [121, 199, 165, 199, 54, 234, 188, 46]
     },
     {
       "name": "OathExtended",
-      "discriminator": [
-        185,
-        147,
-        151,
-        255,
-        129,
-        47,
-        107,
-        90
-      ]
+      "discriminator": [185, 147, 151, 255, 129, 47, 107, 90]
     },
     {
       "name": "OathFulfilled",
-      "discriminator": [
-        207,
-        19,
-        109,
-        61,
-        88,
-        183,
-        131,
-        232
-      ]
+      "discriminator": [207, 19, 109, 61, 88, 183, 131, 232]
     },
     {
       "name": "OathRevoked",
-      "discriminator": [
-        192,
-        8,
-        224,
-        244,
-        77,
-        60,
-        6,
-        159
-      ]
+      "discriminator": [192, 8, 224, 244, 77, 60, 6, 159]
     },
     {
       "name": "OathSlashed",
-      "discriminator": [
-        23,
-        151,
-        200,
-        36,
-        91,
-        63,
-        52,
-        44
-      ]
+      "discriminator": [23, 151, 200, 36, 91, 63, 52, 44]
     },
     {
       "name": "PaymentMade",
-      "discriminator": [
-        227,
-        251,
-        123,
-        16,
-        133,
-        220,
-        83,
-        242
-      ]
+      "discriminator": [227, 251, 123, 16, 133, 220, 83, 242]
     }
   ],
   "errors": [
@@ -2006,10 +1351,7 @@
           {
             "name": "domain_hash",
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           },
           {
@@ -2059,10 +1401,7 @@
           {
             "name": "domain_hash",
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           }
         ]
@@ -2104,10 +1443,7 @@
           {
             "name": "domain_hash",
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           }
         ]
@@ -2279,10 +1615,7 @@
           {
             "name": "purpose_hash",
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           },
           {
@@ -2323,10 +1656,7 @@
               "Merkle root of the allowed websites, or zero for no website limit."
             ],
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           },
           {
@@ -2500,10 +1830,7 @@
           {
             "name": "purpose_hash",
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           },
           {
@@ -2549,10 +1876,7 @@
           {
             "name": "allowed_domains_hash",
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           },
           {
@@ -2642,10 +1966,7 @@
           {
             "name": "purpose_hash",
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           }
         ]
@@ -2799,10 +2120,7 @@
           {
             "name": "evidence_hash",
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           }
         ]
@@ -2858,10 +2176,7 @@
             "name": "merkle_proof",
             "type": {
               "vec": {
-                "array": [
-                  "u8",
-                  32
-                ]
+                "array": ["u8", 32]
               }
             }
           }
@@ -2904,10 +2219,7 @@
           {
             "name": "domain_hash",
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           }
         ]
@@ -2985,10 +2297,7 @@
             "name": "merkle_proof",
             "type": {
               "vec": {
-                "array": [
-                  "u8",
-                  32
-                ]
+                "array": ["u8", 32]
               }
             }
           }
@@ -3028,10 +2337,7 @@
             "name": "merkle_proof",
             "type": {
               "vec": {
-                "array": [
-                  "u8",
-                  32
-                ]
+                "array": ["u8", 32]
               }
             }
           }
@@ -3081,10 +2387,7 @@
               "SHA-256 of the evidence the judge ruled on, so anyone can check it later."
             ],
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           }
         ]

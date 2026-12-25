@@ -17,8 +17,9 @@ import {
   type TransactionInstruction,
 } from "@solana/web3.js";
 import BN from "bn.js";
+import bs58 from "bs58";
 
-import { DEFAULT_PROGRAM_ID } from "./constants.js";
+import { DEFAULT_PROGRAM_ID, MAX_DELEGATION_DEPTH } from "./constants.js";
 import type { OathGuardTransport } from "./guard.js";
 import { OATH_IDL, type OathIdl } from "./idl.js";
 import { buildSlashSignatureIx } from "./oracle.js";
@@ -68,10 +69,41 @@ function fromVariant<T extends string>(variant: object): T {
 }
 
 const big = (n: BN) => BigInt(n.toString());
-const bn = (n: bigint | number) => new BN(n.toString());
+const proofStep = (b: Uint8Array) => bytes32(b, "A Merkle proof step");
+const U64_MAX = 2n ** 64n - 1n;
+
+/** bn.js writes a negative number as its absolute value, so check the range. */
+const bn = (n: bigint | number) => {
+  if (typeof n === "number" && !Number.isSafeInteger(n)) {
+    throw new RangeError(
+      `Amount ${n} is not a whole number JavaScript can hold`,
+    );
+  }
+  const value = BigInt(n);
+  if (value < 0n || value > U64_MAX) {
+    throw new RangeError(
+      `Amount ${value} does not fit in an unsigned 64-bit number`,
+    );
+  }
+  return new BN(value.toString());
+};
 const maybe = (n: bigint | number | null | undefined) =>
   n == null ? null : bn(n);
-const bytes = (b: Uint8Array | number[]) => Array.from(b);
+
+/** Unix seconds as a number. Times past 2^53 are far beyond any date, so they are capped. */
+const seconds = (n: BN) => {
+  const value = big(n);
+  const max = BigInt(Number.MAX_SAFE_INTEGER);
+  return Number(value > max ? max : value < -max ? -max : value);
+};
+
+/** A fixed-size byte array must be exactly that size: borsh would pad or cut it. */
+const bytes32 = (b: Uint8Array | number[], what = "Hash") => {
+  if (b.length !== 32) {
+    throw new RangeError(`${what} must be 32 bytes, got ${b.length}`);
+  }
+  return Array.from(b);
+};
 
 function toOathView(
   oathPda: PublicKey,
@@ -94,8 +126,8 @@ function toOathView(
     ),
     allowedRecipients: raw.allowedRecipients,
     allowedDomainsHash: Uint8Array.from(raw.allowedDomainsHash),
-    expiry: raw.expiry.toNumber(),
-    createdAt: raw.createdAt.toNumber(),
+    expiry: seconds(raw.expiry),
+    createdAt: seconds(raw.createdAt),
     status: fromVariant<OathStatus>(raw.status),
     actionCount: raw.actionCount,
     bump: raw.bump,
@@ -106,19 +138,19 @@ function toOathView(
 const toLinkView = (
   pda: PublicKey,
   raw: Accounts["delegationLink"],
-): DelegationLinkView => ({ pda, ...raw, createdAt: raw.createdAt.toNumber() });
+): DelegationLinkView => ({ pda, ...raw, createdAt: seconds(raw.createdAt) });
 
 function toCreateArgs(oathId: bigint, terms: OathTerms) {
   return {
     oathId: bn(oathId),
-    purposeHash: bytes(terms.purposeHash),
+    purposeHash: bytes32(terms.purposeHash, "purposeHash"),
     purposeUri: terms.purposeUri,
     spendCap: bn(terms.spendCap),
     perTxCap: bn(terms.perTxCap),
     stakeAmount: bn(terms.stakeAmount),
     allowedActionTypes: terms.allowedActionTypes.map(toVariant),
     allowedRecipients: terms.allowedRecipients,
-    allowedDomainsHash: bytes(terms.allowedDomainsHash),
+    allowedDomainsHash: bytes32(terms.allowedDomainsHash, "allowedDomainsHash"),
     expiry: bn(terms.expiry),
   };
 }
@@ -178,8 +210,18 @@ export class OathClient {
   // ---- Reads ----
 
   async fetchOath(oath: PublicKey): Promise<OathAccountView | null> {
-    const raw = await this.program.account.oath.fetchNullable(oath);
-    return raw && toOathView(oath, raw);
+    const info = await this.connection.getAccountInfo(oath);
+    if (!info) return null;
+    // Anyone can create an account with an oath's bytes in it.
+    if (!info.owner.equals(this.programId)) {
+      throw new Error(
+        `${oath.toBase58()} is not owned by the Oath program, so it is not an oath`,
+      );
+    }
+    return toOathView(
+      oath,
+      this.program.coder.accounts.decode("oath", info.data),
+    );
   }
 
   async fetchAllOaths(): Promise<OathAccountView[]> {
@@ -237,7 +279,7 @@ export class OathClient {
         totalStakeLamports: big(raw.totalStakeLamports),
         totalSlashedLamports: big(raw.totalSlashedLamports),
         totalActionsRecorded: big(raw.totalActionsRecorded),
-        registeredAt: raw.registeredAt.toNumber(),
+        registeredAt: seconds(raw.registeredAt),
       }
     );
   }
@@ -260,6 +302,11 @@ export class OathClient {
     const chain: DelegationLinkView[] = [];
     let link = await this.fetchDelegationLink(oath);
     while (link) {
+      if (chain.length === MAX_DELEGATION_DEPTH) {
+        throw new Error(
+          "The delegation chain is deeper than the program allows",
+        );
+      }
       chain.push(link);
       link = await this.fetchDelegationLink(link.parentOath);
     }
@@ -279,7 +326,7 @@ export class OathClient {
         actionType: fromVariant<ActionType>(raw.actionType),
         amount: big(raw.amount),
         domainHash: Uint8Array.from(raw.domainHash),
-        recordedAt: raw.recordedAt.toNumber(),
+        recordedAt: seconds(raw.recordedAt),
       }
     );
   }
@@ -445,7 +492,7 @@ export class OathClient {
       .pay({
         amount: bn(params.amount),
         domain: params.domain ?? "",
-        merkleProof: (params.merkleProof ?? []).map(bytes),
+        merkleProof: (params.merkleProof ?? []).map(proofStep),
       })
       .accountsStrict({
         agent: params.agent,
@@ -502,7 +549,7 @@ export class OathClient {
       recipient: params.recipient,
       amount: bn(params.amount),
       domain: params.domain ?? "",
-      merkleProof: (params.merkleProof ?? []).map(bytes),
+      merkleProof: (params.merkleProof ?? []).map(proofStep),
     };
   }
 
@@ -525,7 +572,7 @@ export class OathClient {
     const ix = await this.program.methods
       .delegateOath(
         toCreateArgs(oathId, terms),
-        (params.domainsProof ?? []).map(bytes),
+        (params.domainsProof ?? []).map(proofStep),
       )
       .accountsStrict({
         delegator,
@@ -686,7 +733,10 @@ export class OathClient {
   ): Promise<[TransactionInstruction, TransactionInstruction]> {
     const { oathPda, amount, evidenceHash, slasher } = params;
     const slash = await this.program.methods
-      .slash({ amount: bn(amount), evidenceHash: bytes(evidenceHash) })
+      .slash({
+        amount: bn(amount),
+        evidenceHash: bytes32(evidenceHash, "evidenceHash"),
+      })
       .accountsStrict({
         ...this.ending(params),
         slasher,
@@ -762,7 +812,14 @@ export class OathClient {
       lastValidBlockHeight,
       feePayer: signers[0]!.publicKey,
     }).add(...ixs);
-    const signature = await this.connection.sendTransaction(tx, signers);
+    tx.sign(...signers);
+    const signature = await this.connection.sendRawTransaction(tx.serialize());
+    const expected = bs58.encode(tx.signature!);
+    if (signature !== expected) {
+      throw new Error(
+        `The node answered with signature ${signature} for a transaction signed as ${expected}`,
+      );
+    }
     const { value } = await this.connection.confirmTransaction(
       { signature, blockhash, lastValidBlockHeight },
       "confirmed",

@@ -6,11 +6,15 @@ import type { ActionType, OathTerms } from "./types.js";
 
 /** "12.50" USDC as the whole number of millionths the chain uses. */
 export function usdc(amount: string | number): bigint {
+  if (typeof amount === "number" && amount * 1e6 > Number.MAX_SAFE_INTEGER) {
+    throw new Error(`${amount} is too large for a number; pass it as a string`);
+  }
   const match = /^(\d+)(?:\.(\d{1,6}))?$/.exec(String(amount));
   if (!match) throw new Error(`Not a USDC amount: ${amount}`);
-  return (
-    BigInt(match[1]!) * 1_000_000n + BigInt((match[2] ?? "").padEnd(6, "0"))
-  );
+  const value =
+    BigInt(match[1]!) * 1_000_000n + BigInt((match[2] ?? "").padEnd(6, "0"));
+  if (value >= 2n ** 64n) throw new Error(`${amount} is too large for a u64`);
+  return value;
 }
 
 export interface OathTermsInput {
