@@ -33,12 +33,13 @@ Then ask Claude to buy you something, and then to try to send the rest to itself
 
 `oath new` (from `oath-cli.tgz`) prints this configuration for you. By hand:
 
-| Variable         |                                                                                                                        |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `OATH_ADDRESS`   | the oath's address                                                                                                     |
-| `OATH_AGENT_KEY` | path to the agent's keypair file                                                                                       |
-| `SOLANA_RPC_URL` | optional, default `https://api.devnet.solana.com`                                                                      |
-| `OATH_WEBSITES`  | optional, comma-separated. Only for an oath that limits websites: the full list, which the chain stores only as a hash |
+| Variable                 |                                                                                                                        |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `OATH_ADDRESS`           | the oath's address                                                                                                     |
+| `OATH_AGENT_KEY`         | path to the agent's keypair file                                                                                       |
+| `SOLANA_RPC_URL`         | optional, default `https://api.devnet.solana.com`                                                                      |
+| `OATH_ALLOW_LOCAL_FETCH` | optional. Set to `1` to let `oath_fetch` reach addresses on this machine or its network. Off by default                |
+| `OATH_WEBSITES`          | optional, comma-separated. Only for an oath that limits websites: the full list, which the chain stores only as a hash |
 
 ```json
 {
@@ -54,14 +55,16 @@ Then ask Claude to buy you something, and then to try to send the rest to itself
 }
 ```
 
-The agent key needs a little SOL for network fees. `oath new` puts some there.
+The agent key needs a little SOL for network fees. `oath new` puts some there. `oath-mcp` is the command to install from this file first (`npm install -g <url>/oath-mcp.tgz`), because the configuration refers to it by name.
 
 ## Tools
 
 - `oath_status`: what the agent may spend, on whom, how much is left and until when.
 - `oath_check`: would a payment be allowed, and if not, why. Sends nothing.
 - `oath_pay`: pay a listed recipient from the purse. With `send_anyway` it skips the local check, so the program itself makes the decision and you can watch it refuse.
-- `oath_fetch`: GET a web page or API. If the site answers 402 Payment Required, it pays from the purse (standard x402 "exact" payment) and returns the content with what it cost and the transaction.
+- `oath_fetch`: GET a web page or API. It refuses loopback, private-network, link-local and cloud-metadata addresses, and checks every redirect too (a name is looked up once to check it and again to connect, so this is not proof against a website that answers differently the second time). If the site answers 402 Payment Required, it pays from the purse (standard x402 "exact" payment) and returns the content with what it cost and the transaction.
+
+Payments (`oath_pay` and `oath_fetch`) are made one at a time, so parallel calls queue and each reports its own cost. `oath_status` shows the `OATH_WEBSITES` list only when it matches the list the oath was made with.
 
 A failure comes back as a result with `isError` set and one sentence, for example `The oath refused this: $6.00 is more than $5.00 per payment.`
 

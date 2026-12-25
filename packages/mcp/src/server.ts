@@ -2,6 +2,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   checkPayment,
   createOathFetch,
+  DomainMerkleTree,
+  formatTime,
   formatUsdc,
   loadSpending,
   type OathClient,
@@ -81,12 +83,24 @@ export function createOathServer(wallet: Wallet): McpServer {
 
   const spending = () => loadSpending(client, oathAddress);
 
+  /**
+   * Agents often call tools side by side. Payments take turns, because two at
+   * once share one purse, one counter and one stream of transactions, and
+   * neither could tell which spending was its own.
+   */
+  let turn: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(job: () => Promise<T>): Promise<T> => {
+    const mine = turn.then(job, job);
+    turn = mine.catch(() => undefined);
+    return mine;
+  };
+
   /** Run a tool, turning every failure into a result the model can read. */
   const tool =
-    <A>(run: (args: A) => Promise<string>) =>
+    <A>(run: (args: A) => Promise<string>, payments = false) =>
     async (args: A) => {
       try {
-        return text(await run(args));
+        return text(await (payments ? inTurn(() => run(args)) : run(args)));
       } catch (err) {
         return failure(await explain(err));
       }
@@ -124,14 +138,22 @@ export function createOathServer(wallet: Wallet): McpServer {
       const s = await spending();
       const { oath, purse } = s;
       const status = statusAt(oath, s.now);
-      const websitesLine = websites?.length
-        ? `Websites it may pay: ${websites.join(", ")}`
-        : oath.allowedDomainsHash.some((b) => b !== 0)
+      const limited = oath.allowedDomainsHash.some((b) => b !== 0);
+      const listed =
+        websites?.length &&
+        new DomainMerkleTree(websites)
+          .root()
+          .every((b, i) => b === oath.allowedDomainsHash[i]);
+      const websitesLine = !limited
+        ? "Websites it may pay: any"
+        : !websites?.length
           ? "Websites it may pay: a list the owner has not shared with this server (set OATH_WEBSITES)"
-          : "Websites it may pay: any";
+          : listed
+            ? `Websites it may pay: ${websites.join(", ")}`
+            : `Websites it may pay: unknown. OATH_WEBSITES (${websites.join(", ")}) is not the list this oath was made with, so payments to websites will be refused until it is.`;
       return [
         `Oath ${oath.oathPda.toBase58()}`,
-        `Status: ${status}${status === "Active" ? `, ends ${new Date(oath.expiry * 1000).toISOString()} (in ${left(oath.expiry - s.now)})` : ` (ended ${new Date(oath.expiry * 1000).toISOString()} or earlier)`}`,
+        `Status: ${status}${status === "Active" ? `, ends ${formatTime(oath.expiry)} (in ${left(oath.expiry - s.now)})` : ` (ended ${formatTime(oath.expiry)} or earlier)`}`,
         `Can spend now: ${formatUsdc(spendable(s))}`,
         `Limits: ${formatUsdc(oath.perTxCap)} per payment, ${formatUsdc(oath.spendCap)} in total, ${formatUsdc(oath.spent)} spent so far, ${formatUsdc(oath.spendCap - oath.spent)} of the total left`,
         purse
@@ -221,6 +243,7 @@ export function createOathServer(wallet: Wallet): McpServer {
         const after = await spending();
         return `Paid ${formatUsdc(payment.amount)} to ${payment.recipient.toBase58()}.\nTransaction: ${signature}\n${formatUsdc(after.oath.spendCap - after.oath.spent)} of the total is left.`;
       },
+      true,
     ),
   );
 
@@ -284,7 +307,7 @@ export function createOathServer(wallet: Wallet): McpServer {
           : "Cost: nothing",
       ];
       return `${summary.join("\n")}\n\n${shown}`;
-    }),
+    }, true),
   );
 
   return server;

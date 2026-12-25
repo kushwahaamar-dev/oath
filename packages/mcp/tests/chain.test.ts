@@ -106,6 +106,8 @@ describe.skipIf(!rpc)("oath-mcp on a real chain", () => {
       OATH_ADDRESS: oath,
       OATH_AGENT_KEY: agentFile,
       SOLANA_RPC_URL: rpc!,
+      // The test shop runs on this machine.
+      OATH_ALLOW_LOCAL_FETCH: "1",
     });
   }, 60_000);
 

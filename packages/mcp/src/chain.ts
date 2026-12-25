@@ -2,6 +2,7 @@ import { OathClient } from "@oath-protocol/sdk";
 import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import { readFileSync } from "node:fs";
 
+import { publicOnly } from "./public-only.js";
 import type { Wallet } from "./server.js";
 
 export const DEFAULT_RPC = "https://api.devnet.solana.com";
@@ -25,7 +26,13 @@ export function readKeypair(path: string): Keypair {
 
 /** The wallet described by OATH_ADDRESS, OATH_AGENT_KEY and the optional settings. */
 export function chainWallet(vars: NodeJS.ProcessEnv): Wallet {
-  const { OATH_ADDRESS, OATH_AGENT_KEY, OATH_WEBSITES, SOLANA_RPC_URL } = vars;
+  const {
+    OATH_ADDRESS,
+    OATH_AGENT_KEY,
+    OATH_WEBSITES,
+    OATH_ALLOW_LOCAL_FETCH,
+    SOLANA_RPC_URL,
+  } = vars;
   if (!OATH_ADDRESS || !OATH_AGENT_KEY) {
     throw new Error(
       "Set OATH_ADDRESS (the oath's address) and OATH_AGENT_KEY (the agent's keypair file), or run with --practice to try it with test money.",
@@ -46,6 +53,7 @@ export function chainWallet(vars: NodeJS.ProcessEnv): Wallet {
     websites: OATH_WEBSITES?.split(",")
       .map((w) => w.trim())
       .filter(Boolean),
-    fetch,
+    // Off by default, so that a page the agent reads cannot send it to a service on the owner's network.
+    fetch: OATH_ALLOW_LOCAL_FETCH === "1" ? fetch : publicOnly(fetch),
   };
 }

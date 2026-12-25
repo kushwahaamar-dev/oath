@@ -56,6 +56,23 @@ describe("oath-mcp --practice", () => {
     expect(status.text).toContain("holds $17.50");
   });
 
+  it("takes parallel purchases in turn, each charged its own price", async () => {
+    const [sticker, map, poem] = await Promise.all(
+      ["sticker", "map", "poem"].map((item) =>
+        mcp.call("oath_fetch", { url: `https://shop.practice/${item}` }),
+      ),
+    );
+    expect(sticker!.isError).toBe(false);
+    expect(sticker!.text).toContain("Paid $0.50.");
+    expect(map!.isError).toBe(false);
+    expect(map!.text).toContain("Paid $2.50.");
+    expect(poem!.isError).toBe(false);
+    expect(poem!.text).toContain("Paid $1.");
+    expect((await mcp.call("oath_status")).text).toContain(
+      "$4.00 spent so far",
+    );
+  });
+
   it("refuses what costs more than a payment may, and charges nothing", async () => {
     const yacht = await mcp.call("oath_fetch", {
       url: "https://shop.practice/yacht",

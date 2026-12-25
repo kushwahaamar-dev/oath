@@ -145,10 +145,14 @@ export function refusalMessage(
   }
 }
 
+/** The proof that a website is on the list, or none when it is not. The oath then decides whether a proof was needed. */
 function websiteProof(payment: Payment, websites?: readonly string[]) {
-  return payment.domain && websites?.length
-    ? new DomainMerkleTree(websites).getProof(payment.domain)
-    : undefined;
+  if (!payment.domain || !websites?.length) return undefined;
+  try {
+    return new DomainMerkleTree(websites).getProof(payment.domain);
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -167,21 +171,20 @@ export function checkPayment(
     message: refusalMessage(code, oath, payment),
   });
 
-  if (above.some((o) => statusAt(o, now) !== "Active")) {
-    return refuse("ParentOathInactive");
-  }
-  let proof: Uint8Array[] | undefined;
-  try {
-    proof = websiteProof(payment, websites);
-  } catch {
-    return refuse("InvalidDomainProof");
-  }
+  // The program's own order: this oath's limits, then the oaths above it, then the purse.
   const scope = verifyActionScope(
     oath,
-    { actionType: "Payment", ...payment, merkleProof: proof },
+    {
+      actionType: "Payment",
+      ...payment,
+      merkleProof: websiteProof(payment, websites),
+    },
     now,
   );
   if (!scope.allowed) return refuse(scope.code);
+  if (above.some((o) => statusAt(o, now) !== "Active")) {
+    return refuse("ParentOathInactive");
+  }
 
   if (!purse || purse.approved < payment.amount) {
     return refuse("PurseNotApproved");
@@ -236,17 +239,6 @@ export async function payFromPurse(params: {
     );
   }
 
-  let merkleProof: Uint8Array[] | undefined;
-  try {
-    merkleProof = websiteProof(payment, websites);
-  } catch {
-    const code = "InvalidDomainProof";
-    throw new PaymentRefused(
-      code,
-      refusalMessage(code, oath, payment),
-      "check",
-    );
-  }
   const ix = await client.buildPayIx({
     agent: agent.publicKey,
     oath: oath.oathPda,
@@ -255,16 +247,25 @@ export async function payFromPurse(params: {
     recipient: payment.recipient,
     amount: payment.amount,
     domain: payment.domain,
-    merkleProof,
+    merkleProof: websiteProof(payment, websites),
     chain,
   });
   try {
     return { signature: await client.send([ix], [agent]) };
   } catch (err) {
     const logs = (err as { logs?: string[] }).logs ?? [];
-    const code = errorCodeIn(
-      [err instanceof Error ? err.message : String(err), ...logs].join("\n"),
-    );
+    const text = [
+      err instanceof Error ? err.message : String(err),
+      ...logs,
+    ].join("\n");
+    // The token program says the same thing for an approval that is used up and for a purse that is too low.
+    const code =
+      errorCodeIn(text) ??
+      (/Tokenkeg\S+ failed: custom program error: 0x1\b/.test(text)
+        ? purse.approved < payment.amount
+          ? "PurseNotApproved"
+          : "PurseTooLow"
+        : undefined);
     if (!code) throw err;
     throw new PaymentRefused(
       code,

@@ -10,13 +10,13 @@ Before any consequential action, an AI agent posts a **signed, scoped, time-boun
 
 ## Protocol v2.1 Stack
 
-Oath ships as a complete 6-part Solana ecosystem stack:
+Oath ships as a 5-part Solana stack:
 
 | Package | Path | What it provides |
 |---|---|---|
 | **Anchor Program** | `programs/oath/` | 15 instructions, 5 PDAs (`Oath`, `ProtocolConfig`, `AgentProfile`, `DelegationLink`, `ActionReceipt`), 30 localnet tests |
 | **TypeScript SDK** | `packages/sdk/` (`@oath-protocol/sdk`) | `OathClient`, `DomainMerkleTree`, `withOathGuard`, Vercel AI / Function-Calling / HTTP Fetch adapters, x402 verifier, `OATH_TEMPLATES` |
-| **CLI** | `packages/cli/` | `oath`: open an oath, add money, raise a limit, end it, `keep` chores. See its README |
+| **CLI** | `packages/cli/` | `oath`, for the person who owns the money: open an oath, add money, raise a limit, end it, run `keep` chores. See its README |
 | **MCP server** | `packages/mcp/` | `oath-mcp`: tools `oath_status`, `oath_check`, `oath_pay`, `oath_fetch`, with a `--practice` mode |
 | **Web Platform** | `web/` | Halo Monolith 3D UI, Phantom signing, full oath lifecycle controls, x402 on-chain gate, `/docs` + live Devnet Scope Playground |
 

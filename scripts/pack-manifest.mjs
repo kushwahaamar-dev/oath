@@ -5,7 +5,12 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 const [, , name, outFile, ...sources] = process.argv;
 const read = (dir) =>
-  JSON.parse(readFileSync(new URL(`../packages/${dir}/package.json`, import.meta.url), "utf8"));
+  JSON.parse(
+    readFileSync(
+      new URL(`../packages/${dir}/package.json`, import.meta.url),
+      "utf8",
+    ),
+  );
 
 const own = read(name);
 const dependencies = {};
@@ -24,9 +29,13 @@ const manifest = {
   // These packages are shared as files and are not for the npm registry.
   private: true,
   engines: { node: ">=20" },
-  ...(own.bin ? { bin: own.bin } : { main: "./dist/index.js", types: "./dist/index.d.ts" }),
+  ...(own.bin
+    ? { bin: own.bin }
+    : { main: "./dist/index.js", types: "./dist/index.d.ts" }),
   ...(own.exports ? { exports: own.exports } : {}),
-  files: ["dist", "program", "README.md"],
+  // Only the MCP server carries the compiled program, for its practice mode.
+  files:
+    name === "mcp" ? ["dist", "program", "README.md"] : ["dist", "README.md"],
   dependencies: Object.fromEntries(Object.entries(dependencies).sort()),
 };
 writeFileSync(outFile, `${JSON.stringify(manifest, null, 2)}\n`);

@@ -1,6 +1,7 @@
 import {
   type ActionIntent,
   checkPayment,
+  formatTime,
   isLive,
   loadSpending,
   PaymentRefused,
@@ -303,5 +304,14 @@ describe("verifyActionScope", () => {
         merkleProof: Array(17).fill(new Uint8Array(32)),
       } as never),
     ).toMatchObject({ code: "MerkleProofTooDeep" });
+  });
+});
+
+describe("formatTime", () => {
+  it("shows a date, and says so when the date is too far away for a calendar", () => {
+    expect(formatTime(1_800_000_000)).toBe("2027-01-15 08:00 UTC");
+    expect(formatTime(8_640_001_798_108_782)).toBe(
+      "a date too far away to show",
+    );
   });
 });
