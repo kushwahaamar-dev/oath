@@ -113,7 +113,6 @@ describe("bug-history & invariant property tests (@oath-protocol/sdk)", () => {
         const proof = treeA.getProof(query);
         expect(DomainMerkleTree.verify(query, proof, root)).toBe(true);
 
-        // Mutating any proof byte must invalidate verification
         if (proof.length > 0) {
           const badProof = proof.map((p) => new Uint8Array(p));
           badProof[0]![0]! ^= 0xff;
@@ -121,7 +120,6 @@ describe("bug-history & invariant property tests (@oath-protocol/sdk)", () => {
         }
       }
 
-      // Out-of-set domain must never verify against any valid proof
       const outsider = `outsider-${trial}.invalid`;
       const sampleProof = treeA.getProof(raw[0]!);
       expect(DomainMerkleTree.verify(outsider, sampleProof, root)).toBe(false);
@@ -190,7 +188,6 @@ describe("bug-history & invariant property tests (@oath-protocol/sdk)", () => {
       const recipient = oath.allowedRecipients[0]!;
       const now = oath.createdAt + 10;
 
-      // Omitting domain must fail closed
       const omitted = verifyActionScope(
         oath,
         { actionType: "ApiCall", recipient, amount: 0n },
@@ -199,7 +196,6 @@ describe("bug-history & invariant property tests (@oath-protocol/sdk)", () => {
       expect(omitted.allowed).toBe(false);
       if (!omitted.allowed) expect(omitted.code).toBe("InvalidDomainProof");
 
-      // Empty/whitespace domain must fail closed
       const blank = verifyActionScope(
         oath,
         { actionType: "ApiCall", recipient, amount: 0n, domain: "   ", merkleProof: [] },
@@ -208,7 +204,6 @@ describe("bug-history & invariant property tests (@oath-protocol/sdk)", () => {
       expect(blank.allowed).toBe(false);
       if (!blank.allowed) expect(blank.code).toBe("InvalidDomainProof");
 
-      // Valid domain + valid proof must succeed
       const chosen = domains[randInt(rng, 0, domains.length - 1)]!;
       const ok = verifyActionScope(
         oath,

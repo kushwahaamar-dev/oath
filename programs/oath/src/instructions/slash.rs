@@ -172,7 +172,6 @@ fn verify_oracle_attestation(
         OathError::InvalidSlashProof
     );
 
-    // Bounds-check all three slices before reading.
     require!(
         pk_offset + 32 <= data.len()
             && sig_offset + 64 <= data.len()
@@ -180,14 +179,12 @@ fn verify_oracle_attestation(
         OathError::InvalidSlashProof
     );
 
-    // Oracle pubkey must be the one this program trusts.
     let signer_pk = &data[pk_offset..pk_offset + 32];
     require!(
         signer_pk == trusted_oracle.to_bytes(),
         OathError::InvalidSlashProof
     );
 
-    // Message must match exactly.
     require!(msg_size == expected_msg.len(), OathError::InvalidSlashProof);
     let msg = &data[msg_offset..msg_offset + msg_size];
     require!(msg == expected_msg, OathError::InvalidSlashProof);

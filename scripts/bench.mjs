@@ -24,7 +24,6 @@ function bench(name, fn, { warmup = 10, runs = 40 } = {}) {
   return { name, median, p10, p90, runs };
 }
 
-// 1. DomainMerkleTree workloads (2048 domains)
 const N = 2048;
 const domains = Array.from({ length: N }, (_, i) =>
   `API-${(i * 2654435761) >>> 0}.Service-${i % 37}.Example.COM`,
@@ -49,7 +48,6 @@ bench(`DomainMerkleTree verify x${N}`, () => {
   if (ok !== N) throw new Error(`expected ${N} valid proofs, got ${ok}`);
 }, { warmup: 5, runs: 25 });
 
-// 2. verifyActionScope with Merkle proof (2048 calls)
 const recipient = Keypair.generate().publicKey;
 const oath = {
   oathPda: Keypair.generate().publicKey,
@@ -96,7 +94,6 @@ bench(`verifyActionScope + Merkle x${N}`, () => {
   }
 }, { warmup: 5, runs: 25 });
 
-// 3. planKeeperActions (2000 oaths, 1000 delegations)
 const oaths = [];
 const delegations = [];
 for (let i = 0; i < 2000; i++) {

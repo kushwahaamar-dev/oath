@@ -1,30 +1,21 @@
 use anchor_lang::prelude::*;
 
-/// PDA seed prefix for an Oath account.
 pub const OATH_SEED: &[u8] = b"oath";
 
-/// PDA seed prefix for an Oath's stake vault account.
 pub const VAULT_SEED: &[u8] = b"vault";
 
-/// PDA seed prefix for the singleton ProtocolConfig account.
 pub const CONFIG_SEED: &[u8] = b"config";
 
-/// PDA seed prefix for an AgentProfile reputation account.
 pub const AGENT_SEED: &[u8] = b"agent";
 
-/// PDA seed prefix for a DelegationLink account (recursive sub-oaths).
 pub const DELEGATION_SEED: &[u8] = b"delegation";
 
-/// PDA seed prefix for an immutable on-chain ActionReceipt account.
 pub const RECEIPT_SEED: &[u8] = b"receipt";
 
-/// Maximum length of the plain-text purpose URI stored on-chain.
 pub const MAX_PURPOSE_URI_LEN: usize = 128;
 
-/// Maximum allowed action types per oath.
 pub const MAX_ALLOWED_ACTION_TYPES: usize = 8;
 
-/// Maximum allowed recipients per oath.
 pub const MAX_ALLOWED_RECIPIENTS: usize = 16;
 
 /// Longest single domain the program will accept on `record_action`.
@@ -33,10 +24,8 @@ pub const MAX_DOMAIN_LEN: usize = 253;
 /// Longest canonical domain set (`sorted.join(",")`) accepted on `record_action`.
 pub const MAX_DOMAIN_SET_LEN: usize = 2048;
 
-/// Maximum length of an agent's display name stored on-chain.
 pub const MAX_AGENT_NAME_LEN: usize = 64;
 
-/// Maximum length of an agent's metadata URI stored on-chain.
 pub const MAX_METADATA_URI_LEN: usize = 128;
 
 /// Maximum Merkle proof depth (supports up to 65,536 whitelisted domains).

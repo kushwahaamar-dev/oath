@@ -68,9 +68,6 @@ export function planKeeperActions(params: {
   return { expiredOaths, cascadeRevocations };
 }
 
-/**
- * Execute one full scan + optional settlement tick against Solana.
- */
 export async function runKeeperTick(params: {
   client: OathClient;
   keeper?: Keypair;

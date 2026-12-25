@@ -82,7 +82,6 @@ pub fn handler(ctx: Context<DelegateOath>, args: CreateOathArgs) -> Result<()> {
     };
     require!(depth <= MAX_DELEGATION_DEPTH, OathError::DelegationDepthExceeded);
 
-    // Basic child oath validation.
     require!(args.stake_amount > 0, OathError::ZeroStake);
     require!(args.spend_cap > 0, OathError::InvalidCaps);
     require!(
@@ -119,7 +118,6 @@ pub fn handler(ctx: Context<DelegateOath>, args: CreateOathArgs) -> Result<()> {
     );
     require!(args.expiry > now, OathError::ExpiryInPast);
 
-    // Cryptographic strict-subset narrowing checks against parent oath.
     if parent.allowed_domains_hash != [0u8; 32] {
         require!(
             args.allowed_domains_hash != [0u8; 32],
@@ -151,7 +149,6 @@ pub fn handler(ctx: Context<DelegateOath>, args: CreateOathArgs) -> Result<()> {
         );
     }
 
-    // Sub-agent stakes its own SOL collateral into the child vault.
     let cpi_ctx = CpiContext::new(
         ctx.accounts.system_program.to_account_info(),
         system_program::Transfer {

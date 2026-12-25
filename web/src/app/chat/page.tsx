@@ -203,7 +203,6 @@ export default function ChatPage(): JSX.Element {
                 <BalanceBadge />
               </div>
 
-              {/* Request composer */}
               <AnimatePresence initial={false}>
                 {phase === "idle" ? (
                   <motion.section
@@ -234,7 +233,6 @@ export default function ChatPage(): JSX.Element {
                 ) : null}
               </AnimatePresence>
 
-              {/* Planning spinner */}
               {phase === "planning" ? (
                 <div className="font-ui mt-6 flex items-center gap-3 rounded-2xl border border-dashed border-border bg-background/40 p-5 text-[15px] leading-6 text-muted-foreground">
                   <motion.span
@@ -246,7 +244,6 @@ export default function ChatPage(): JSX.Element {
                 </div>
               ) : null}
 
-              {/* Proposal */}
               {currentPlan && phase !== "idle" && phase !== "planning" ? (
                 <section className="mt-4 space-y-6">
                   {phase !== "completed" || !execution?.slashed ? null : (
@@ -299,7 +296,6 @@ export default function ChatPage(): JSX.Element {
                     <ActionTimeline steps={[]} running />
                   ) : null}
 
-                  {/* Controls after the first run */}
                   {phase === "completed" ? (
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card/40 p-4">
                       <div className="flex items-center gap-3">

@@ -52,7 +52,6 @@ export async function proposeOath(userRequest: string): Promise<OathProposal> {
     systemInstruction: SYSTEM_PROMPT,
     generationConfig: {
       ...STRUCTURED_CONFIG,
-      // `responseSchema` is how we get strict JSON out of Gemini.
       responseSchema: OathProposalJsonSchema as never,
     },
   });
