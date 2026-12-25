@@ -160,7 +160,7 @@ export default async function Home() {
         <h2 id="agent-title">Put it on your agent</h2>
         <p className={styles.intro}>
           One command gives your own agent practice money on your own machine,
-          with the same limits. It makes no transactions on any real network.
+          under the same kind of limits.
         </p>
         <CodeBlock code={MCP_COMMAND} label="Command that adds Oath to Claude Code" language="shell" />
         <p className={styles.after}>

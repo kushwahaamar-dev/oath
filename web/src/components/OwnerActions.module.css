@@ -1,0 +1,74 @@
+.panel {
+  display: grid;
+  gap: 1rem;
+  padding: 1.4rem 1.5rem 1.6rem;
+  border: 1.5px solid var(--ink);
+  background: var(--paper-lift);
+  box-shadow: 5px 5px 0 var(--ink-a);
+}
+.panel h2 {
+  font-size: 1.7rem;
+}
+.panel p {
+  max-width: 62ch;
+}
+.panel code {
+  overflow-wrap: anywhere;
+}
+
+.wallets {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+}
+
+.panel button {
+  padding: 0.6rem 1rem 0.65rem;
+  border: 1.5px solid var(--ink);
+  background: transparent;
+  cursor: pointer;
+  font-weight: 700;
+}
+.panel button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink-a) 16%, transparent);
+}
+.panel button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 1.8rem;
+  align-items: start;
+}
+.action {
+  display: grid;
+  gap: 0.7rem;
+  justify-items: start;
+}
+.action label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.95rem;
+  width: 100%;
+}
+.action input {
+  padding: 0.5rem 0.6rem;
+  border: 1.5px solid var(--ink);
+  background: var(--paper);
+  color: inherit;
+  font: inherit;
+  width: 100%;
+}
+.action p {
+  font-size: 0.92rem;
+  color: var(--ink-soft);
+}
+.result {
+  min-height: 1.5rem;
+}

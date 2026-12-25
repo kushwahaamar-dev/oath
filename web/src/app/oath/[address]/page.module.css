@@ -1,0 +1,89 @@
+.page {
+  display: grid;
+  gap: 2.6rem;
+  padding-top: 1rem;
+}
+
+.head {
+  display: grid;
+  gap: 0.6rem;
+}
+.head h1 {
+  font-size: clamp(2rem, 5vw, 3.6rem);
+  font-family: inherit;
+}
+
+.state {
+  font-size: 1.2rem;
+  max-width: 60ch;
+  padding-left: 0.9rem;
+  border-left: 4px solid var(--ink-a);
+}
+.state[data-status="Expired"],
+.state[data-status="Revoked"],
+.state[data-status="Fulfilled"],
+.state[data-status="Slashed"] {
+  border-left-color: var(--ink-soft);
+}
+
+.spent {
+  font-size: 1rem;
+  color: var(--ink-soft);
+  max-width: 46ch;
+}
+
+.block {
+  display: grid;
+  gap: 1rem;
+}
+.block h2 {
+  font-size: 1.7rem;
+}
+
+.parties {
+  margin: 0;
+  display: grid;
+  gap: 0.9rem;
+}
+.parties dt {
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+.parties dd {
+  margin: 0;
+  font-family: var(--font-martian), monospace;
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+
+.subs,
+.payments {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.subs li {
+  padding-block: 0.6rem;
+  border-top: 1px solid var(--rule-soft);
+}
+.payments li {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr) auto;
+  gap: 0.2rem 1.2rem;
+  padding-block: 0.7rem;
+  border-top: 1px solid var(--rule-soft);
+}
+@media (max-width: 40rem) {
+  .payments li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .payments li span:nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+.note {
+  font-size: 0.92rem;
+  color: var(--ink-soft);
+}

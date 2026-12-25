@@ -1,0 +1,102 @@
+.layout {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: 3rem;
+  align-items: start;
+  padding-top: 1rem;
+}
+
+.side {
+  position: sticky;
+  top: 1rem;
+  font-size: 0.98rem;
+}
+.side ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.2rem;
+  border-left: 1.5px solid var(--rule);
+}
+.side a {
+  display: block;
+  padding: 0.35rem 0 0.35rem 0.9rem;
+  margin-left: -1.5px;
+  border-left: 3px solid transparent;
+  text-decoration: none;
+}
+.side a:hover {
+  border-left-color: var(--ink-b);
+}
+
+.body {
+  display: grid;
+  gap: 3.5rem;
+  min-width: 0;
+  max-width: 52rem;
+}
+.body h1 {
+  font-size: clamp(2.4rem, 5vw, 3.8rem);
+}
+.body section {
+  display: grid;
+  gap: 1.1rem;
+  scroll-margin-top: 1rem;
+}
+.body h2 {
+  font-size: 2rem;
+}
+.body h3 {
+  font-size: 1.25rem;
+  margin-top: 0.8rem;
+}
+.body p {
+  max-width: 62ch;
+}
+
+.errors {
+  margin: 0;
+  display: grid;
+}
+.errors > div {
+  display: grid;
+  grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);
+  gap: 0.3rem 2rem;
+  padding-block: 0.9rem;
+  border-top: 1px solid var(--rule-soft);
+  scroll-margin-top: 1rem;
+}
+.errors dt {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.errors dt span {
+  color: var(--ink-soft);
+  font-weight: 400;
+  font-size: 0.9rem;
+}
+.errors dd {
+  margin: 0;
+  display: grid;
+  gap: 0.2rem;
+}
+.fix {
+  color: var(--ink-soft);
+}
+
+@media (max-width: 56rem) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+  .side {
+    position: static;
+  }
+  .side ul {
+    grid-auto-flow: row;
+  }
+  .errors > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

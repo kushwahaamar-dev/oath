@@ -32,6 +32,8 @@ export interface Note {
   /** "Expired" once the date has passed, even if nobody has closed it. */
   status: EffectiveStatus;
   purse: PurseView | null;
+  /** The oath directly above this one, if this is a sub-oath. */
+  parent: PublicKey | null;
   /** The sub-oaths directly under this one. */
   children: { link: DelegationLinkView; oath: OathAccountView | null }[];
   /** Unix seconds on the chain's clock when this was read. */
@@ -46,10 +48,11 @@ export function readNote(address: string): Promise<Note | null> {
     const pda = new PublicKey(address);
     const oath = await client.fetchOath(pda);
     if (!oath) return null;
-    const [links, root] = await Promise.all([
+    const [links, chain] = await Promise.all([
       client.fetchAllDelegationLinks(),
-      client.fetchChain(pda).then((chain) => chain.at(-1)?.parentOath ?? pda),
+      client.fetchChain(pda),
     ]);
+    const root = chain.at(-1)?.parentOath ?? pda;
     const rootOath = root.equals(pda) ? oath : await client.fetchOath(root);
     const purse = rootOath ? await client.fetchPurse(rootOath.user, root) : null;
     const kids = links.filter((l) => l.parentOath.equals(pda));
@@ -57,7 +60,14 @@ export function readNote(address: string): Promise<Note | null> {
       kids.map(async (link) => ({ link, oath: await client.fetchOath(link.childOath) })),
     );
     const readAt = Math.floor(Date.now() / 1000);
-    return { oath, status: effectiveStatus(oath, readAt), purse, children, readAt };
+    return {
+      oath,
+      status: effectiveStatus(oath, readAt),
+      purse,
+      parent: chain[0]?.parentOath ?? null,
+      children,
+      readAt,
+    };
   });
 }
 
