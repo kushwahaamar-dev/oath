@@ -95,7 +95,9 @@ export function createOathServer(wallet: Wallet): McpServer {
   async function explain(err: unknown): Promise<string> {
     if (err instanceof ToolError) return err.message;
     if (err instanceof PaymentRefused) {
-      return `The oath refused this: ${err.message}`;
+      return err.by === "check"
+        ? `The oath refused this: ${err.message}`
+        : `The program itself refused this: ${err.message}`;
     }
     if (err instanceof OathViolationError && err.intent) {
       const { oath } = await spending();
@@ -270,17 +272,17 @@ export function createOathServer(wallet: Wallet): McpServer {
           ? `${body.slice(0, MAX_PAGE_CHARS)}\n[cut off after ${MAX_PAGE_CHARS} characters]`
           : body;
 
+      if (response.status === 402) {
+        throw new ToolError(
+          `The site asks for payment and did not take what this oath could pay. ${cost > 0n ? `${formatUsdc(cost)} was spent.` : "Nothing was spent."}\n\n${shown}`,
+        );
+      }
       const summary = [
         `GET ${target.href}: ${response.status}`,
         cost > 0n
           ? `Paid ${formatUsdc(cost)}${settlement?.transaction ? `. Transaction: ${settlement.transaction}` : ""}. ${formatUsdc(after.oath.spendCap - after.oath.spent)} of the total is left.`
           : "Cost: nothing",
       ];
-      if (response.status === 402) {
-        summary.push(
-          "The site asks for payment that this oath could not make, or refused the payment.",
-        );
-      }
       return `${summary.join("\n")}\n\n${shown}`;
     }),
   );

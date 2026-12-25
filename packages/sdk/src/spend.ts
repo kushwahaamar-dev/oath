@@ -185,11 +185,12 @@ export function checkPayment(
   return { allowed: true, remaining: scope.remainingBudgetAfter };
 }
 
-/** A payment was turned down. `message` can be shown as it is. */
+/** A payment was turned down, by the local check or by the program itself. */
 export class PaymentRefused extends Error {
   constructor(
     readonly code: RefusalCode,
     message: string,
+    readonly by: "check" | "program",
   ) {
     super(message);
     this.name = "PaymentRefused";
@@ -214,7 +215,7 @@ export async function payFromPurse(params: {
   if (!params.skipCheck) {
     const verdict = checkPayment(spending, payment, websites);
     if (!verdict.allowed) {
-      throw new PaymentRefused(verdict.code, verdict.message);
+      throw new PaymentRefused(verdict.code, verdict.message, "check");
     }
   }
   if (!purse) throw new Error("This oath has no purse to pay from.");
@@ -251,7 +252,8 @@ export async function payFromPurse(params: {
     if (!code) throw err;
     throw new PaymentRefused(
       code,
-      `The program refused it: ${refusalMessage(code, oath, payment)}`,
+      refusalMessage(code, oath, payment),
+      "program",
     );
   }
 }

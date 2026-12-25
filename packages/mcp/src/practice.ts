@@ -61,7 +61,6 @@ export async function practiceWallet(): Promise<Wallet> {
   // as the program, which is what turns it down.
   await sandbox.giveDollars(bank, mint, agent.publicKey, 0n);
 
-  const websites = [PRACTICE_HOST];
   const { ix, oath } = await client.buildCreateOathIx({
     user: user.publicKey,
     agent: agent.publicKey,
@@ -73,7 +72,6 @@ export async function practiceWallet(): Promise<Wallet> {
       perTxCap: usdc(5),
       stakeLamports: 10_000_000n,
       hours: 24,
-      websites,
     }),
   });
   await client.send([ix], [user, agent]);
@@ -129,7 +127,6 @@ export async function practiceWallet(): Promise<Wallet> {
     client,
     agent,
     oath,
-    websites,
     fetch: pretendInternet,
     instructions: INSTRUCTIONS,
   };
