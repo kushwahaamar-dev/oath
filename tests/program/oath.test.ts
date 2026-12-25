@@ -90,30 +90,31 @@ describe("raising limits", () => {
   });
   type Change = Omit<
     Parameters<World["client"]["buildExtendOathIx"]>[0],
-    "user" | "oath"
+    "user" | "agent" | "oath"
   >;
-  const extend = async (change: Change, by = w.user) =>
+  const extend = async (change: Change, by = w.user, agent?: Keypair) =>
     w.client.send(
       [
         await w.client.buildExtendOathIx({
           user: by.publicKey,
+          agent: agent?.publicKey,
           oath,
           ...change,
         }),
       ],
-      [by],
+      agent ? [by, agent] : [by],
     );
+  const move = (newExpiry: number, agent?: Keypair) =>
+    extend({ newExpiry }, w.user, agent);
 
   it("is the user's choice, and takes effect at once", async () => {
     const second = Keypair.generate().publicKey;
     await extend({
-      newExpiry: w.now + 2 * DAY,
       newSpendCap: usdc(30),
       newPerTxCap: usdc(10),
       additionalRecipients: [second],
     });
     expect(await w.oath(oath)).toMatchObject({
-      expiry: w.now + 2 * DAY,
       spendCap: usdc(30),
       perTxCap: usdc(10),
       allowedRecipients: [w.shop, second],
@@ -123,22 +124,25 @@ describe("raising limits", () => {
       extend({ newSpendCap: usdc(40) }, w.agent),
       "UnauthorizedSigner",
     );
-    await extend({ newExpiry: w.now + MAX_OATH_SECS });
-    await refuses(
-      extend({ newExpiry: w.now + MAX_OATH_SECS + 1 }),
-      "ExpiryTooFar",
-    );
+  });
+
+  it("needs the agent to move the end, because its stake waits", async () => {
+    await refuses(move(w.now + 2 * DAY), "UnauthorizedSigner");
+    await refuses(move(w.now + 2 * DAY, w.wallet()), "UnauthorizedSigner");
+    await move(w.now + MAX_OATH_SECS, w.agent);
+    expect((await w.oath(oath)).expiry).toBe(w.now + MAX_OATH_SECS);
+    await refuses(move(w.now + MAX_OATH_SECS + 1, w.agent), "ExpiryTooFar");
   });
 
   it("never lowers them, and never on a finished oath", async () => {
     for (const change of [
       {},
-      { newExpiry: w.now + DAY },
       { newSpendCap: usdc(20) - 1n },
       { additionalRecipients: [w.shop] },
     ]) {
       await refuses(extend(change), "InvalidExtension");
     }
+    await refuses(move(w.now + DAY, w.agent), "InvalidExtension");
     for (const newPerTxCap of [usdc(5) - 1n, usdc(20) + 1n]) {
       await refuses(extend({ newPerTxCap }), "InvalidCaps");
     }
@@ -153,7 +157,7 @@ describe("raising limits", () => {
 
   it("cannot bring an expired oath back", async () => {
     w.advance(DAY);
-    await refuses(extend({ newExpiry: w.now + DAY }), "OathExpired");
+    await refuses(move(w.now + DAY, w.agent), "OathExpired");
   });
 });
 

@@ -17,6 +17,9 @@ pub struct ExtendOathArgs {
 pub struct ExtendOath<'info> {
     pub user: Signer<'info>,
 
+    /// Only needed to move the end: the agent's stake waits until then.
+    pub agent: Option<Signer<'info>>,
+
     #[account(
         mut,
         has_one = user @ OathError::UnauthorizedSigner,
@@ -36,6 +39,8 @@ pub fn handler(ctx: Context<ExtendOath>, args: ExtendOathArgs) -> Result<()> {
     let mut changed = false;
 
     if let Some(new_expiry) = args.new_expiry {
+        let agent = ctx.accounts.agent.as_ref().map(|agent| agent.key());
+        require!(agent == Some(oath.agent), OathError::UnauthorizedSigner);
         require!(new_expiry > oath.expiry, OathError::InvalidExtension);
         require!(new_expiry - now <= MAX_OATH_SECS, OathError::ExpiryTooFar);
         oath.expiry = new_expiry;

@@ -641,10 +641,14 @@ export class OathClient {
 
   // ---- Changing and ending an oath ----
 
-  /** Raise limits on a root oath. The user signs. */
+  /**
+   * Raise limits on a root oath. The user signs. Moving the end also needs
+   * `agent` to sign, because its stake waits until then.
+   */
   async buildExtendOathIx(params: {
     user: PublicKey;
     oath: PublicKey;
+    agent?: PublicKey;
     newExpiry?: number | null;
     newSpendCap?: bigint | null;
     newPerTxCap?: bigint | null;
@@ -657,7 +661,11 @@ export class OathClient {
         newPerTxCap: maybe(params.newPerTxCap),
         additionalRecipients: params.additionalRecipients ?? [],
       })
-      .accountsStrict({ user: params.user, oath: params.oath })
+      .accountsStrict({
+        user: params.user,
+        agent: params.agent ?? null,
+        oath: params.oath,
+      })
       .instruction();
   }
 

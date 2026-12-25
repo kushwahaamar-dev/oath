@@ -446,6 +446,14 @@ export type Oath = {
           ]
         },
         {
+          "name": "agent",
+          "docs": [
+            "Only needed to move the end: the agent's stake waits until then."
+          ],
+          "signer": true,
+          "optional": true
+        },
+        {
           "name": "oath",
           "writable": true
         }
