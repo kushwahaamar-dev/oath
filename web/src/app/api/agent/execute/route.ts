@@ -50,9 +50,9 @@ export async function POST(req: Request): Promise<Response> {
     return NextResponse.json(
       {
         steps: [],
-        final_message: `Execution crashed: ${msg}`,
+        final_message: "Execution failed. See server logs for details.",
         slashed: false,
-        error: msg,
+        error: "execution failed",
       },
       { status: 500 },
     );

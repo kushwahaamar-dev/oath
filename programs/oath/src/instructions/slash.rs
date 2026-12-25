@@ -7,7 +7,7 @@ use anchor_lang::solana_program::sysvar::instructions::{
 use crate::constants::{oracle_pubkey, CONFIG_SEED, VAULT_SEED};
 use crate::errors::OathError;
 use crate::events::OathSlashed;
-use crate::state::{AgentProfile, Oath, OathStatus, ProtocolConfig};
+use crate::state::{load_if_initialized, AgentProfile, Oath, OathStatus, ProtocolConfig};
 use crate::vault;
 
 /// A slash is authorized by an Ed25519 signature from the oracle
@@ -46,11 +46,10 @@ pub struct Slash<'info> {
     #[account(address = INSTRUCTIONS_SYSVAR_ID)]
     pub instructions_sysvar: UncheckedAccount<'info>,
 
-    #[account(
-        seeds = [CONFIG_SEED],
-        bump = config.bump,
-    )]
-    pub config: Option<Account<'info, ProtocolConfig>>,
+    /// CHECK: the config PDA, always passed so a rotated oracle cannot be
+    /// bypassed; read with `load_if_initialized`.
+    #[account(seeds = [CONFIG_SEED], bump)]
+    pub config: UncheckedAccount<'info>,
 
     #[account(mut)]
     pub agent_profile: Option<Account<'info, AgentProfile>>,
@@ -67,10 +66,7 @@ pub fn handler(ctx: Context<Slash>, args: SlashArgs) -> Result<()> {
     expected_msg[..32].copy_from_slice(&oath.key().to_bytes());
     expected_msg[32..].copy_from_slice(&args.violation_tx_sig);
 
-    let trusted_oracle = ctx
-        .accounts
-        .config
-        .as_ref()
+    let trusted_oracle = load_if_initialized::<ProtocolConfig>(&ctx.accounts.config)?
         .map(|c| c.oracle_pubkey)
         .unwrap_or_else(oracle_pubkey);
 

@@ -106,6 +106,22 @@ impl Oath {
     }
 }
 
+/// Reads a program-owned PDA that the caller must always pass. An address that
+/// is still system-owned was never initialized, which yields `None`; a caller
+/// cannot hide an initialized account by leaving it out.
+pub fn load_if_initialized<T: AccountDeserialize>(info: &AccountInfo) -> Result<Option<T>> {
+    if info.owner == &anchor_lang::system_program::ID {
+        return Ok(None);
+    }
+    require_keys_eq!(
+        *info.owner,
+        crate::ID,
+        anchor_lang::error::ErrorCode::AccountOwnedByWrongProgram
+    );
+    let data = info.try_borrow_data()?;
+    Ok(Some(T::try_deserialize(&mut &data[..])?))
+}
+
 /// Singleton protocol configuration PDA.
 ///
 /// PDA seeds: ["config"].
@@ -120,6 +136,17 @@ pub struct ProtocolConfig {
     pub min_stake_lamports: u64,
     pub paused: bool,
     pub bump: u8,
+}
+
+impl ProtocolConfig {
+    pub fn check_new_stake(&self, stake_amount: u64) -> Result<()> {
+        require!(!self.paused, OathError::ProtocolPaused);
+        require!(
+            stake_amount >= self.min_stake_lamports,
+            OathError::StakeBelowMinimum
+        );
+        Ok(())
+    }
 }
 
 /// On-chain identity and O(1) reputation ledger for an AI agent.

@@ -149,6 +149,11 @@ describe("oath program", () => {
   anchor.setProvider(provider);
   const program = anchor.workspace.Oath as Program<Oath>;
 
+  const configAddress = PublicKey.findProgramAddressSync(
+    [Buffer.from("config")],
+    program.programId,
+  )[0];
+
   const deployer = (provider.wallet as anchor.Wallet).payer;
   const user = loadKeypair("keys/user.json");
   const agent = loadKeypair("keys/agent.json");
@@ -548,6 +553,7 @@ describe("oath program", () => {
     const before = await provider.connection.getBalance(agent.publicKey);
 
     // Attacker cannot revoke.
+    let attackerRevoked = false;
     try {
       await program.methods
         .revokeOath()
@@ -560,13 +566,11 @@ describe("oath program", () => {
         } as any)
         .signers([attacker])
         .rpc();
-      expect.fail("attacker should not be able to revoke");
+      attackerRevoked = true;
     } catch (err) {
-      // Either the has_one constraint fires as OathNotActive (our
-      // error mapping) or Anchor's ConstraintHasOne. Either is fine;
-      // what matters is that it reverts.
-      expect(err).to.exist;
+      expect(errorCodeOf(err)).to.equal("OathNotActive");
     }
+    expect(attackerRevoked, "attacker should not be able to revoke").to.equal(false);
 
     // Real user can.
     await program.methods
@@ -614,7 +618,7 @@ describe("oath program", () => {
         user: user.publicKey,
         stakeVault: vault,
         instructionsSysvar: SYSVAR_INSTRUCTIONS_PUBKEY,
-        config: null,
+        config: configAddress,
         agentProfile: null,
         systemProgram: SystemProgram.programId,
       } as any)
@@ -649,16 +653,17 @@ describe("oath program", () => {
         user: user.publicKey,
         stakeVault: vault,
         instructionsSysvar: SYSVAR_INSTRUCTIONS_PUBKEY,
-        config: null,
+        config: configAddress,
         agentProfile: null,
         systemProgram: SystemProgram.programId,
       } as any)
       .instruction();
 
     const tx = new Transaction().add(forgedIx).add(slashIx);
+    let slashed = false;
     try {
       await provider.sendAndConfirm(tx, [deployer]);
-      expect.fail("expected InvalidSlashProof");
+      slashed = true;
     } catch (err) {
       const code = errorCodeOf(err);
       if (code === "InvalidSlashProof") {
@@ -672,8 +677,9 @@ describe("oath program", () => {
         (err as any)?.logs ?? (err as any)?.transactionLogs ?? [];
       const joined =
         logs.join("\n") + "\n" + String((err as any)?.message ?? err);
-      expect(joined).to.match(/InvalidSlashProof|custom program error/);
+      expect(joined).to.match(/InvalidSlashProof/);
     }
+    expect(slashed, "forged proof must not slash").to.equal(false);
   });
 
   it("record_action: enforces the committed domain set", async () => {
@@ -938,7 +944,7 @@ describe("oath program", () => {
           delegator: agent.publicKey,
           subAgent: sub1.publicKey,
           parentOath,
-          parentDelegation: null,
+          parentDelegation: deriveLink(parentOath),
           childOath: badChild,
           childStakeVault: badVault,
           delegationLink: deriveLink(badChild),
@@ -991,7 +997,10 @@ describe("oath program", () => {
       return { oath: cOath, link: cLink };
     };
 
-    const d1 = await hop(agent, sub1, parentOath, null, 100_000_000);
+    const d1 = await hop(agent, sub1, parentOath, deriveLink(parentOath), 100_000_000);
+    expect((await program.account.oath.fetch(parentOath)).spent.toString()).to.equal(
+      "100000000",
+    );
     const link1 = await program.account.delegationLink.fetch(d1.link);
     expect(link1.depth).to.equal(1);
     expect(link1.parentOath.toBase58()).to.equal(parentOath.toBase58());
@@ -1012,6 +1021,15 @@ describe("oath program", () => {
     const d2 = await hop(sub1, sub2, d1.oath, d1.link, 50_000_000);
     const d3 = await hop(sub2, sub3, d2.oath, d2.link, 25_000_000);
     expect((await program.account.delegationLink.fetch(d3.link)).depth).to.equal(3);
+
+    // Passing the root's (uninitialized) link instead of the real parent link
+    // must not reset the depth.
+    try {
+      await hop(sub3, sub4, d3.oath, deriveLink(parentOath), 10_000_000);
+      expect.fail("expected ConstraintSeeds");
+    } catch (err) {
+      expect(errorCodeOf(err)).to.equal("ConstraintSeeds");
+    }
 
     // Depth 4 must revert with DelegationDepthExceeded.
     try {
@@ -1101,6 +1119,18 @@ describe("oath program", () => {
       .signers([user])
       .rpc();
 
+    // A donation to the drained vault must not block closing.
+    await provider.sendAndConfirm(
+      new Transaction().add(
+        SystemProgram.transfer({
+          fromPubkey: deployer.publicKey,
+          toPubkey: vault,
+          lamports: 1_000_000,
+        }),
+      ),
+      [deployer],
+    );
+
     const userBefore = await provider.connection.getBalance(user.publicKey);
     await program.methods
       .closeOath()
@@ -1114,6 +1144,7 @@ describe("oath program", () => {
 
     const userAfter = await provider.connection.getBalance(user.publicKey);
     expect(userAfter).to.be.greaterThan(userBefore);
+    expect(await provider.connection.getBalance(vault)).to.equal(0);
     const closed = await program.account.oath.fetchNullable(oath);
     expect(closed).to.be.null;
   });
@@ -1170,6 +1201,37 @@ describe("oath program", () => {
     );
     const slashedAcc = await program.account.oath.fetch(slashTarget);
     expect((slashedAcc.status as any).slashed).to.not.be.undefined;
+
+    // The retired default oracle is no longer trusted once config exists.
+    const { oath: staleTarget, vault: staleVault } = await createOath(
+      argsWithRecipient(recipient),
+    );
+    const staleIx = await program.methods
+      .slash({ violationTxSig: Array.from(sigBytes) })
+      .accounts({
+        slasher: deployer.publicKey,
+        oath: staleTarget,
+        user: user.publicKey,
+        stakeVault: staleVault,
+        instructionsSysvar: SYSVAR_INSTRUCTIONS_PUBKEY,
+        config: configPda,
+        agentProfile: null,
+        systemProgram: SystemProgram.programId,
+      } as any)
+      .instruction();
+    let staleSlashed = false;
+    try {
+      await provider.sendAndConfirm(
+        new Transaction()
+          .add(buildOracleAttestationIx(oracle.secretKey, staleTarget, sigBytes))
+          .add(staleIx),
+        [deployer],
+      );
+      staleSlashed = true;
+    } catch (err) {
+      expect(String((err as any)?.logs ?? err)).to.match(/InvalidSlashProof/);
+    }
+    expect(staleSlashed, "retired oracle must not slash").to.equal(false);
 
     // Expire oath with keeper fee paid to keeper.
     const now = Math.floor(Date.now() / 1000);
@@ -1302,7 +1364,10 @@ describe("oath program", () => {
         delegator: agent.publicKey,
         subAgent: subAgent.publicKey,
         parentOath,
-        parentDelegation: null,
+        parentDelegation: PublicKey.findProgramAddressSync(
+          [Buffer.from("delegation"), parentOath.toBuffer()],
+          program.programId,
+        )[0],
         childOath,
         childStakeVault: childVault,
         delegationLink,
