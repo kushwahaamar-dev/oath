@@ -39,16 +39,8 @@ export interface OathTermsInput {
   websites?: readonly string[];
 }
 
-/** The least an account can hold on Solana, so also the smallest stake. */
-export const MIN_STAKE_LAMPORTS = 890_880n;
-
 /** Turn readable terms into what the program stores. */
 export function oathTerms(input: OathTermsInput): OathTerms {
-  if (input.stakeLamports < MIN_STAKE_LAMPORTS) {
-    throw new Error(
-      `The stake must be at least ${MIN_STAKE_LAMPORTS} lamports`,
-    );
-  }
   const expiry =
     input.expiry ??
     (input.hours === undefined

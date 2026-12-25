@@ -29,7 +29,7 @@ The agent calls `pay`. In one instruction the program checks, in this order:
 
 Then it moves the tokens itself. The token program checks the approved amount on top. If anything fails, nothing happens.
 
-A payment uses about 16,000 compute units. With 16 recipients and a list of 1,000 websites it is 23,000, and for a helper three levels down 26,000.
+A payment uses about 15,000 compute units. With 16 recipients and a list of 1,000 websites it is 23,000, and for a helper three levels down 25,000.
 
 ## Instructions
 
@@ -64,7 +64,7 @@ An oath is active until one of four things happens, and none of them can be undo
 
 After the end date nothing can be paid. The judge can still rule for one more day. Then anyone can return the stake to the agent, and earns the keeper fee for it. The fee is fixed when the oath is signed and is never more than a tenth of the stake.
 
-If the agent's wallet cannot take the stake (an empty Solana account cannot receive less than 890,880 lamports), it stays with the oath and goes to the user when the oath is closed.
+If the agent's wallet cannot take the stake (an empty Solana account cannot receive less than its rent), it stays with the oath and goes to the user when the oath is closed.
 
 ## Rulings
 
@@ -88,4 +88,4 @@ A shop has to switch that on. With the official library it is one setting, expor
 
 ## What it costs
 
-Rent for an oath is 0.00743 SOL and comes back when it is closed. Rent for a receipt (0.00177 SOL) and for an agent's name (0.00324 SOL) does not. The stake is yours to set, from 890,880 lamports up.
+Solana charges a deposit for every account, called rent. In December 2026 an oath's is 0.00275 SOL, and it comes back when the oath is closed. The rent of a receipt (0.00065 SOL) and of an agent's name (0.0012 SOL) does not. You choose the stake. It has to be at least the rent of an empty account, 0.00033 SOL.

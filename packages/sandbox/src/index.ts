@@ -6,10 +6,11 @@ import {
   getAssociatedTokenAddressSync,
 } from "@solana/spl-token";
 import { Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
-import { Clock, LiteSVM } from "litesvm";
+import { Clock } from "litesvm";
 import { fileURLToPath } from "node:url";
 
 import { SandboxConnection } from "./connection.js";
+import { Svm } from "./svm.js";
 
 export * from "./shop.js";
 export { SandboxConnection };
@@ -26,7 +27,7 @@ const LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
  * program that is deployed. It has its own clock and its own test dollars.
  */
 export class Sandbox {
-  readonly svm: LiteSVM;
+  readonly svm = new Svm();
   readonly connection: SandboxConnection;
   readonly client: OathClient;
 
@@ -34,7 +35,6 @@ export class Sandbox {
     now = Math.floor(Date.now() / 1000),
     programPath = PROGRAM_PATH,
   } = {}) {
-    this.svm = new LiteSVM();
     this.svm.addProgramFromFile(DEFAULT_PROGRAM_ID, programPath);
     this.setTime(now);
     this.connection = new SandboxConnection(this.svm);

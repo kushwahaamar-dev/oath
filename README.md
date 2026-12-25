@@ -81,7 +81,7 @@ npm install
 npm test
 ```
 
-To change the program you also need Rust, Anchor 0.31.1 and the Solana tools. `npm run program:build` compiles it and refreshes the interface the SDK uses.
+To change the program you also need Rust, Anchor 0.31 and version 4 of the Solana tools. `npm run program:build` compiles it and refreshes the interface the SDK uses.
 
 ## Status
 

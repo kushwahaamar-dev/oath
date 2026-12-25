@@ -221,10 +221,10 @@ describe("the agent's stake", () => {
 
   it("goes home whole when a fee would leave an empty wallet too little", async () => {
     const poor = w.wallet(0);
-    const stake = 900_000n;
+    const stake = w.svm.minimumBalanceForRentExemption(0n) + 100n;
     w.svm.airdrop(poor.publicKey, stake);
     const theirs = await w.createOath({ stakeAmount: stake }, { agent: poor });
-    expect((await w.oath(theirs)).keeperFee).toBe(90_000n);
+    expect((await w.oath(theirs)).keeperFee).toBe(stake / 10n);
     w.advance(2 * DAY);
     await w.client.send(
       [

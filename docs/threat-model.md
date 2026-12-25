@@ -34,7 +34,7 @@ Each of these is checked on the chain and covered by the tests in `tests/program
 
 ## Edges worth knowing
 
-- **Small stakes.** A Solana account cannot hold less than 890,880 lamports. If the agent's wallet is empty and the rest of its stake after a ruling is smaller than that, the rest goes to the user as well. In the other direction, an award smaller than that cannot reach an empty wallet. Send the wallet some SOL in the same transaction.
+- **Small stakes.** A Solana account cannot hold less than its rent, which is 329,600 lamports for an empty one in December 2026. If the agent's wallet is empty and the rest of its stake after a ruling is smaller than that, the rest goes to the user as well. In the other direction, an award smaller than that cannot reach an empty wallet. Send the wallet some SOL in the same transaction.
 - **A helper's stake waits.** If the root oath ends early, the helper's own stake comes back when its boss ends the helper's oath, or a day after that oath's own end.
 - **Settle before you close.** Closing a helper's oath before settling it loses its unspent budget to the oath above. Only the person who closes it is harmed.
 - **For shops.** Checking a payment reserves nothing. The money can be gone before the payment settles, so settle first if serving is expensive. A signed payment is also like a ticket: whoever holds it can hand it in once.

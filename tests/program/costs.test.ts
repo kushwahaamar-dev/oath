@@ -101,18 +101,21 @@ describe("what an oath costs", () => {
     expect(await gains([user], await close(oath, user), [w.user])).toEqual([
       rent,
     ]);
-    // The numbers the README gives.
+    // The numbers docs/how-it-works.md gives.
     expect({ rent, forName, forReceipt }).toMatchInlineSnapshot(`
       {
-        "forName": -3236400,
-        "forReceipt": -1767840,
-        "rent": 7433280,
+        "forName": -1197375,
+        "forReceipt": -654050,
+        "rent": 2750100,
       }
     `);
   });
 
-  it("includes a stake of at least 890,880 lamports", async () => {
-    await expect(w.createOath({ stakeAmount: 890_879n })).rejects.toThrow();
-    await w.createOath({ stakeAmount: 890_880n });
+  it("includes a stake no smaller than the least an account can hold", async () => {
+    const least = w.svm.minimumBalanceForRentExemption(0n);
+    await expect(w.createOath({ stakeAmount: least - 1n })).rejects.toThrow(
+      /InsufficientFundsForRent/,
+    );
+    await w.createOath({ stakeAmount: least });
   });
 });
