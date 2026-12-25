@@ -25,6 +25,7 @@ import {
 } from "@oath-protocol/sdk";
 import { createShop, sandboxShopSigner } from "@oath-protocol/sandbox";
 import { VersionedTransaction } from "@solana/web3.js";
+import { FailedTransactionMetadata } from "litesvm";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -280,8 +281,9 @@ describe("the work one payment asks of the chain", () => {
       [ComputeBudgetProgram.setComputeUnitLimit({ units: 150_000 }), pay],
       [w.bank, people[3]!],
     );
-    const used = Number(w.connection.result(signature)!.computeUnitsConsumed());
-    console.log("compute units used by the largest payment:", used);
+    const outcome = w.connection.result(signature);
+    if (outcome instanceof FailedTransactionMetadata) throw new Error("payment failed");
+    const used = Number(outcome!.computeUnitsConsumed());
     expect(used).toBeLessThan(150_000);
   });
 });
@@ -448,6 +450,39 @@ describe("paying a shop that uses the official x402 library", () => {
       amount: "0x1e8480",
     });
     expect(hex.payload.transaction).toBeTruthy();
+  });
+
+  it("sends the request body with both the first and the paid request, and refuses a memo too big to sign", async () => {
+    const asked = await openShop(w, cashier).fetch(PAGE);
+    const bodies: string[] = [];
+    const recording = (async (input: Request) => {
+      bodies.push(await input.text());
+      return input.headers.has("payment-signature")
+        ? new Response("ok")
+        : new Response("pay", {
+            status: 402,
+            headers: {
+              "payment-required": asked.headers.get("payment-required")!,
+            },
+          });
+    }) as unknown as typeof fetch;
+    const response = await createOathFetch({
+      client: w.client,
+      agent,
+      oath,
+      fetch: recording,
+    })(PAGE, { method: "POST", body: "order 7" });
+    expect(await response.text()).toBe("ok");
+    expect(bodies).toEqual(["order 7", "order 7"]);
+
+    const accepted = requirementsOf(asked).accepts[0]!;
+    const scheme = new OathPaymentScheme({ client: w.client, agent, oath });
+    await expect(
+      scheme.createPaymentPayload(2, {
+        ...accepted,
+        extra: { ...accepted.extra, memo: "x".repeat(2000) },
+      }),
+    ).rejects.toThrow();
   });
 
   it("signs a payment that the agent itself funds when the shop names the agent as fee payer", async () => {
