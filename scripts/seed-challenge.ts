@@ -13,6 +13,7 @@ import {
   newOathId,
   OathClient,
   oathTerms,
+  openConnection,
   usdc,
 } from "@oath-protocol/sdk";
 import {
@@ -22,7 +23,6 @@ import {
   getAssociatedTokenAddressSync,
 } from "@solana/spl-token";
 import {
-  Connection,
   Keypair,
   LAMPORTS_PER_SOL,
   PublicKey,
@@ -63,7 +63,7 @@ if (!values.rpc || !values.owner || !values.sponsor) {
   process.exit(1);
 }
 
-const connection = new Connection(values.rpc, "confirmed");
+const connection = openConnection(values.rpc);
 const client = new OathClient({ connection });
 const readKey = (file: string) =>
   Keypair.fromSecretKey(

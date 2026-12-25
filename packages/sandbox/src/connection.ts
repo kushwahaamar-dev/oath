@@ -268,6 +268,21 @@ export class SandboxConnection extends Connection {
     return signature;
   }
 
+  override getSignatureStatuses = (async (signatures: string[]) => ({
+    context,
+    value: signatures.map((signature) => {
+      const result = this.result(signature);
+      if (!result) return null;
+      const failed = result instanceof FailedTransactionMetadata;
+      return {
+        slot: 0,
+        confirmations: null,
+        confirmationStatus: "finalized",
+        err: failed ? result.err().toString() : null,
+      };
+    }),
+  })) as Connection["getSignatureStatuses"];
+
   override confirmTransaction = (async (
     strategy: TransactionSignature | { signature: TransactionSignature },
   ) => {

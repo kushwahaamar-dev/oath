@@ -1,5 +1,5 @@
-import { OathClient } from "@oath-protocol/sdk";
-import { Connection, Keypair, PublicKey } from "@solana/web3.js";
+import { OathClient, openConnection } from "@oath-protocol/sdk";
+import { Keypair, PublicKey } from "@solana/web3.js";
 import { readFileSync } from "node:fs";
 
 import { publicOnly } from "./public-only.js";
@@ -46,7 +46,7 @@ export function chainWallet(vars: NodeJS.ProcessEnv): Wallet {
   }
   return {
     client: new OathClient({
-      connection: new Connection(SOLANA_RPC_URL || DEFAULT_RPC, "confirmed"),
+      connection: openConnection(SOLANA_RPC_URL || DEFAULT_RPC),
     }),
     agent: readKeypair(OATH_AGENT_KEY),
     oath,

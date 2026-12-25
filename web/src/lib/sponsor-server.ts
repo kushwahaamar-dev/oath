@@ -1,9 +1,8 @@
 import type { PurseView } from "@oath-protocol/sdk";
-import { Connection, type Keypair, PublicKey } from "@solana/web3.js";
+import { type Keypair, PublicKey } from "@solana/web3.js";
 
-import { RPC_URL } from "./config";
+import { connection } from "./chain";
 import { challenge } from "./challenge";
-import { rpcFetch } from "./rpc-fetch";
 import { RateLimit } from "./rate-limit";
 import { refillPurse } from "./refill";
 import { parseKeypair } from "./sponsor";
@@ -20,10 +19,6 @@ export function sponsorKeypair(): Keypair | null {
   return keypair;
 }
 
-const connection = new Connection(RPC_URL, {
-  commitment: "confirmed",
-  fetch: rpcFetch,
-});
 const cached = new Map<string, { at: number; lamports: number }>();
 
 /** One balance read every few seconds, however many people are asking. */

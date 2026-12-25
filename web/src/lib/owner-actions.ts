@@ -1,17 +1,20 @@
-import { OathClient, usdc } from "@oath-protocol/sdk";
+import {
+  OathClient,
+  openConnection,
+  usdc,
+  waitForTransaction,
+} from "@oath-protocol/sdk";
 import {
   createAssociatedTokenAccountIdempotentInstruction,
   getAssociatedTokenAddressSync,
 } from "@solana/spl-token";
 import {
-  Connection,
   PublicKey,
   TransactionMessage,
   type TransactionInstruction,
   VersionedTransaction,
 } from "@solana/web3.js";
 
-import { waitFor } from "./wait";
 import { signTransaction } from "./wallet";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
 
@@ -87,7 +90,7 @@ export async function runOwnerAction(
   facts: OathFacts,
   action: OwnerAction,
 ): Promise<string> {
-  const connection = new Connection(rpcUrl, "confirmed");
+  const connection = openConnection(rpcUrl);
   const client = new OathClient({ connection });
   const ixs = await ownerInstructions(client, facts, action);
   const { blockhash, lastValidBlockHeight } =
@@ -101,7 +104,11 @@ export async function runOwnerAction(
   );
   const signed = await signTransaction(wallet, account, tx.serialize());
   const signature = await connection.sendRawTransaction(signed);
-  const landed = await waitFor(connection, signature, lastValidBlockHeight);
+  const landed = await waitForTransaction(
+    connection,
+    signature,
+    lastValidBlockHeight,
+  );
   if (!landed)
     throw new Error("The chain never took it, and now it cannot. Try again.");
   if (landed.err)

@@ -1,12 +1,18 @@
 import { createShop } from "@oath-protocol/sandbox/shop";
 import { X402_NETWORKS } from "@oath-protocol/sdk";
-import { createKeyPairSignerFromBytes } from "@solana/kit";
+import {
+  createDefaultRpcTransport,
+  createKeyPairSignerFromBytes,
+  createSolanaRpcFromTransport,
+  devnet,
+  type RpcTransportDevnet,
+} from "@solana/kit";
 import { PublicKey } from "@solana/web3.js";
 import { type FacilitatorSvmSigner, toFacilitatorSvmSigner } from "@x402/svm";
 
 import { challenge } from "./challenge";
 import type { Challenge } from "./challenge-type";
-import { RPC_URL } from "./config";
+import { RPC_URL, SPARE_RPC_URL } from "./config";
 import { parseKeypair } from "./sponsor";
 import { fetchSpaceWeather, type SpaceWeather } from "./weather";
 
@@ -31,6 +37,15 @@ export function buildShop(
   });
 }
 
+/** The payment library's own line to the chain. A busy node gets one more try, at the spare if there is one. */
+function shopRpc() {
+  const node = (url: string) => createDefaultRpcTransport({ url: devnet(url) });
+  const first = node(RPC_URL);
+  const second = node(SPARE_RPC_URL ?? RPC_URL);
+  return createSolanaRpcFromTransport(((request) =>
+    first(request).catch(() => second(request))) as RpcTransportDevnet);
+}
+
 let shop: ReturnType<typeof buildShop> | undefined;
 
 /** The shop behind /api/shop/space-weather, or null when the site is not set up. */
@@ -42,7 +57,8 @@ export async function getShop() {
       parseKeypair(secret).secretKey,
     );
     shop = buildShop(
-      toFacilitatorSvmSigner(feePayer, { defaultRpcUrl: RPC_URL }),
+      // By network: given a connection alone, the library does not recognise it.
+      toFacilitatorSvmSigner(feePayer, { [X402_NETWORKS.devnet]: shopRpc() }),
       challenge,
       () => fetchSpaceWeather(),
     );

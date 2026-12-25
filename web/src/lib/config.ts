@@ -3,6 +3,11 @@ export const RPC_URL =
 
 const isDevnet = RPC_URL.includes("devnet.solana.com");
 
+/** A second public devnet node, for the server to ask when the first is busy. */
+export const SPARE_RPC_URL = isDevnet
+  ? "https://devnet.rpcpool.com"
+  : undefined;
+
 export const explorerTx = (signature: string) =>
   `https://explorer.solana.com/tx/${signature}?${clusterQuery()}`;
 

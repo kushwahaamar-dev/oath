@@ -243,9 +243,16 @@ describe("send() tells the truth about the transaction", () => {
 
   it("a failure found at confirmation keeps the program's error name", async () => {
     const client = lyingNode({
-      confirmTransaction: async () => ({
+      getSignatureStatuses: async () => ({
         context: { slot: 0 },
-        value: { err: { InstructionError: [0, { Custom: 6003 }] } },
+        value: [
+          {
+            slot: 0,
+            confirmations: 1,
+            confirmationStatus: "confirmed",
+            err: { InstructionError: [0, { Custom: 6003 }] },
+          },
+        ],
       }),
     });
     const failure = await client
@@ -269,9 +276,11 @@ describe("send() tells the truth about the transaction", () => {
 
   it("an expired blockhash is an error, not a signature", async () => {
     const client = lyingNode({
-      confirmTransaction: async () => {
-        throw new Error("block height exceeded");
-      },
+      getSignatureStatuses: async () => ({
+        context: { slot: 0 },
+        value: [null],
+      }),
+      getBlockHeight: async () => Number.MAX_SAFE_INTEGER,
     });
     await expect(
       client.send(
@@ -284,8 +293,8 @@ describe("send() tells the truth about the transaction", () => {
         ],
         [w.user],
       ),
-    ).rejects.toThrow(/block height exceeded/);
-  });
+    ).rejects.toThrow(/safe to try again/);
+  }, 10_000);
 
   it("a failed transaction is an error with its logs", async () => {
     const oath = await w.fundedOath();

@@ -1,3 +1,4 @@
+import { waitForTransaction } from "@oath-protocol/sdk";
 import {
   ComputeBudgetProgram,
   type Connection,
@@ -8,7 +9,6 @@ import {
 
 import { type Attempt, readAttempt } from "./attempts";
 import type { Built } from "./moves";
-import { waitFor } from "./wait";
 
 export type Failure =
   | { kind: "fee-payer-empty"; feePayer: string }
@@ -96,7 +96,11 @@ export async function runMove(rig: Rig, built: Built): Promise<Attempt> {
     .catch(() => null);
   if (!signature) throw new MoveFailed({ kind: "unreachable" });
 
-  const landed = await waitFor(connection, signature, lastValidBlockHeight);
+  const landed = await waitForTransaction(
+    connection,
+    signature,
+    lastValidBlockHeight,
+  );
   const attempt = landed && (await readBack(connection, signature, rig.names));
   if (!attempt) throw new MoveFailed({ kind: "not-confirmed", signature });
   return attempt;

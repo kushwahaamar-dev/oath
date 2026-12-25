@@ -13,8 +13,11 @@ import {
   errorCodeIn,
   OathClient,
   oathTerms,
+  openConnection,
+  patient,
   readSettlement,
   usdc,
+  waitForTransaction,
   X402_NETWORKS,
 } from "@oath-protocol/sdk";
 import {
@@ -24,7 +27,6 @@ import {
   getAssociatedTokenAddressSync,
 } from "@solana/spl-token";
 import {
-  Connection,
   Keypair,
   type PublicKey,
   SystemProgram,
@@ -50,6 +52,9 @@ if (!values.rpc || !values.keys) {
   process.exit(1);
 }
 const rpc = values.rpc;
+
+// The x402 library makes its own connection, and has to wait for a busy node too.
+globalThis.fetch = patient(globalThis.fetch);
 const key = (name: string) =>
   Keypair.fromSecretKey(
     Uint8Array.from(
@@ -59,7 +64,7 @@ const key = (name: string) =>
 
 const deployer = key("deployer");
 const judge = key("oracle");
-const connection = new Connection(rpc, "confirmed");
+const connection = openConnection(rpc);
 const client = new OathClient({ connection });
 const [user, agent, helper] = [0, 0, 0].map(() => Keypair.generate()) as [
   Keypair,
@@ -101,11 +106,12 @@ async function refused(
   const signature = await connection.sendRawTransaction(tx.serialize(), {
     skipPreflight: true,
   });
-  const { value } = await connection.confirmTransaction(
-    { signature, ...latest },
-    "confirmed",
+  const outcome = await waitForTransaction(
+    connection,
+    signature,
+    latest.lastValidBlockHeight,
   );
-  if (!value.err) throw new Error(`${what} was not refused: ${signature}`);
+  if (!outcome?.err) throw new Error(`${what} was not refused: ${signature}`);
   const landed = await connection.getTransaction(signature, {
     commitment: "confirmed",
     maxSupportedTransactionVersion: 0,
@@ -344,6 +350,8 @@ if (values.out) {
     `# Oath on devnet
 
 \`scripts/prove.ts\` did each of these once on Solana's public test network on ${new Date().toISOString().slice(0, 10)}. The refused ones were sent on purpose, so that the chain itself shows the refusal.
+
+The program there is the one in this repository. \`solana program dump -u devnet ${client.program.programId.toBase58()} oath.so\` gives the bytes of \`packages/sandbox/program/oath.so\`, followed by zeros.
 
 | What happened | Result | Transaction |
 |---|---|---|

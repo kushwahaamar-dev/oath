@@ -1,5 +1,5 @@
-import { OathClient } from "@oath-protocol/sdk";
-import { Connection, Keypair, PublicKey } from "@solana/web3.js";
+import { OathClient, openConnection } from "@oath-protocol/sdk";
+import { type Connection, Keypair, PublicKey } from "@solana/web3.js";
 import {
   existsSync,
   mkdirSync,
@@ -26,7 +26,7 @@ export interface Deps {
 }
 
 export const realDeps: Deps = {
-  connect: (url) => new Connection(url, "confirmed"),
+  connect: openConnection,
   now: () => Math.floor(Date.now() / 1000),
   out: (text) => process.stdout.write(`${text}\n`),
   err: (text) => process.stderr.write(`${text}\n`),

@@ -19,6 +19,7 @@ import {
 import BN from "bn.js";
 import bs58 from "bs58";
 
+import { waitForTransaction } from "./connection.js";
 import { DEFAULT_PROGRAM_ID, MAX_DELEGATION_DEPTH } from "./constants.js";
 import type { OathGuardTransport } from "./guard.js";
 import { OATH_IDL, type OathIdl } from "./idl.js";
@@ -836,13 +837,19 @@ export class OathClient {
         `The node answered with signature ${signature} for a transaction signed as ${expected}`,
       );
     }
-    const { value } = await this.connection.confirmTransaction(
-      { signature, blockhash, lastValidBlockHeight },
-      "confirmed",
+    const landed = await waitForTransaction(
+      this.connection,
+      signature,
+      lastValidBlockHeight,
     );
-    if (value.err) {
+    if (!landed) {
       throw new Error(
-        `Transaction ${signature} failed: ${JSON.stringify(value.err)}`,
+        `Transaction ${signature} expired before the chain took it. Nothing happened, so it is safe to try again.`,
+      );
+    }
+    if (landed.err) {
+      throw new Error(
+        `Transaction ${signature} failed: ${JSON.stringify(landed.err)}`,
       );
     }
     return signature;

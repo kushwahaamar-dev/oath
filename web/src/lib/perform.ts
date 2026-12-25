@@ -1,10 +1,11 @@
 import {
   createOathFetch,
   OathClient,
+  openConnection,
   readSettlement,
 } from "@oath-protocol/sdk";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
-import { Connection, Keypair, PublicKey } from "@solana/web3.js";
+import { type Connection, Keypair, PublicKey } from "@solana/web3.js";
 import bs58 from "bs58";
 
 import type { Attempt } from "./attempts";
@@ -49,7 +50,7 @@ const sponsorUrl = "/api/sponsor";
 /** Runs one of the page's moves in this browser with the agent's published key. */
 export async function perform(id: MoveId, props: Props): Promise<Outcome> {
   const { challenge } = props;
-  const connection = new Connection(props.rpcUrl, "confirmed");
+  const connection = openConnection(props.rpcUrl);
   const client = new OathClient({ connection });
   const agent = Keypair.fromSecretKey(bs58.decode(challenge.agentSecretKey));
   const names = namesFor(challenge);

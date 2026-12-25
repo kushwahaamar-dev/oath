@@ -20,6 +20,9 @@ export function sentence(err: unknown, url?: string): string {
   if (/custom program error: 0xb\b/i.test(message)) {
     return "Someone sent money to the purse at the same moment, so it could not be closed. Run this again.";
   }
+  if (/\b429\b/.test(message)) {
+    return `The node${url ? ` at ${url}` : ""} is too busy to answer. Wait a minute, or give a node of your own with --url.`;
+  }
   if (url && /fetch failed|ECONNREFUSED|ENOTFOUND/.test(message)) {
     return `Cannot reach the chain at ${url}. Check --url or SOLANA_RPC_URL, and that the node is running.`;
   }
