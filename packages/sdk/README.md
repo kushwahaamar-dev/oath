@@ -9,17 +9,17 @@ npm install https://github.com/kushwahaamar-dev/oath/releases/latest/download/oa
 ```
 
 ```ts
-import { Connection, Keypair } from "@solana/web3.js";
 import {
   OathClient,
-  loadSpending,
   checkPayment,
   formatUsdc,
+  loadSpending,
+  openConnection,
   usdc,
 } from "@oath-protocol/sdk";
 
 const client = new OathClient({
-  connection: new Connection("https://api.devnet.solana.com"),
+  connection: openConnection("https://api.devnet.solana.com"),
 });
 const spending = await loadSpending(client, oathAddress);
 const verdict = checkPayment(spending, { recipient, amount: usdc("2.50") });
@@ -37,6 +37,7 @@ console.log(
 - `DomainMerkleTree`: the website list. `narrow` gives a sub-oath a smaller list.
 - `loadSpending`, `checkPayment`, `payFromPurse`, `refusalMessage`: what an agent needs to pay, with refusals as sentences in dollars.
 - `createOathFetch`, `OathPaymentScheme`: pay x402 requests from the purse. A shop using the official x402 library accepts them with `acceptOathPayments`.
+- `openConnection`, `waitForTransaction`: public nodes turn away anyone who asks a lot. These wait their turn.
 - `withOathGuard`, `errorCodeIn`, `verifyActionScope`: run the program's checks locally and name its errors.
 
 Money amounts are in the token's smallest unit and assume six decimals, like USDC.
