@@ -5,6 +5,7 @@ import {
 } from "@oath-protocol/sdk";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { Connection, PublicKey } from "@solana/web3.js";
+import { unstable_cache } from "next/cache";
 
 import { type Attempt, readAttempt } from "./attempts";
 import { challenge } from "./challenge";
@@ -14,6 +15,8 @@ import { rpcFetch } from "./rpc-fetch";
 export const connection = new Connection(RPC_URL, {
   commitment: "confirmed",
   fetch: rpcFetch,
+  // A page cannot wait while web3.js asks a busy node five more times. The spare node is the second try.
+  disableRetryOnRateLimit: true,
 });
 export const client = new OathClient({ connection });
 
@@ -46,8 +49,6 @@ export interface Note {
   purse: PurseView | null;
   /** The oath directly above this one, if this is a sub-oath. */
   parent: PublicKey | null;
-  /** The sub-oaths directly under this one. */
-  children: OathAccountView[];
   /** Unix seconds on the chain's clock when this was read. */
   readAt: number;
 }
@@ -67,10 +68,7 @@ export function readNote(address: string): Promise<Note | null> {
     const pda = new PublicKey(address);
     const oath = await client.fetchOath(pda);
     if (!oath) return null;
-    const [chain, children] = await Promise.all([
-      client.fetchChain(oath),
-      client.fetchSubOaths(oath),
-    ]);
+    const chain = await client.fetchChain(oath);
     const root = chain.at(-1) ?? oath;
     const purse = await client.fetchPurse(root.user, root.oathPda);
     const readAt = Math.floor(Date.now() / 1000);
@@ -82,52 +80,67 @@ export function readNote(address: string): Promise<Note | null> {
       status: effectiveStatus(oath, readAt, parentsLive),
       purse,
       parent: oath.parent,
-      children,
       readAt,
     };
   });
 }
 
+/** The sub-oaths directly under one. The node has to search for these, so only a page that lists them asks. */
+export function readSubOaths(
+  oath: OathAccountView,
+): Promise<OathAccountView[]> {
+  if (!oath.allowedActionTypes.includes("Delegate")) return Promise.resolve([]);
+  return remember(`subs:${oath.oathPda.toBase58()}`, 15_000, () =>
+    client.fetchSubOaths(oath),
+  );
+}
+
+const known = new Map<string, Attempt>();
+const MAX_KNOWN = 1000;
+/** Devnet's public node takes ten of these in ten seconds. The rest wait for the next read. */
+const NEW_PER_READ = 5;
+
+/**
+ * What is on the chain stays as it is, so each transaction is read once and then
+ * kept: in this server's memory, and in the host's store for the next server.
+ * Unless told to `ask` the chain, it fails when nobody has kept the transaction.
+ */
+async function readOnce(signature: string, ask: boolean): Promise<void> {
+  if (known.has(signature)) return;
+  const kept = await unstable_cache(async () => {
+    if (!ask) throw new Error("Nobody has read this one yet");
+    const tx = await connection.getTransaction(signature, {
+      maxSupportedTransactionVersion: 0,
+      commitment: "confirmed",
+    });
+    if (!tx) throw new Error("The node does not have it yet");
+    const attempt = readAttempt(tx, challengeNames());
+    return { ...attempt, amount: attempt.amount?.toString() ?? null };
+  }, ["attempt", process.env.VERCEL_DEPLOYMENT_ID ?? "", signature])();
+  const amount = kept.amount === null ? null : BigInt(kept.amount);
+  known.set(signature, { ...kept, amount });
+  if (known.size > MAX_KNOWN) known.delete(known.keys().next().value!);
+}
+
+/** The newest transactions that touched an address, as far as they have been read. */
 async function attemptsFor(
   address: PublicKey,
   limit: number,
-  names: Record<string, string>,
-): Promise<{
-  attempts: Attempt[];
-  counted: number;
-  refused: number;
-  readAt: number;
-}> {
-  const signatures = await connection.getSignaturesForAddress(address, {
-    limit: 1000,
-  });
-  const newest = signatures.slice(0, limit);
-  const txs = await Promise.all(
-    chunks(
-      newest.map((s) => s.signature),
-      10,
-    ).map((batch) =>
-      connection.getTransactions(batch, {
-        maxSupportedTransactionVersion: 0,
-        commitment: "confirmed",
-      }),
-    ),
+): Promise<Attempt[]> {
+  const newest = (
+    await connection.getSignaturesForAddress(address, { limit })
+  ).map((s) => s.signature);
+  const kept = await Promise.allSettled(newest.map((s) => readOnce(s, false)));
+  const unread = newest.filter((_, i) => kept[i]!.status === "rejected");
+  const read = await Promise.allSettled(
+    unread.slice(0, NEW_PER_READ).map((s) => readOnce(s, true)),
   );
-  return {
-    attempts: txs
-      .flat()
-      .filter((tx) => tx !== null)
-      .map((tx) => readAttempt(tx, names)),
-    counted: signatures.length,
-    refused: signatures.filter((s) => s.err !== null).length,
-    readAt: Math.floor(Date.now() / 1000),
-  };
+  const attempts = newest.flatMap((s) => known.get(s) ?? []);
+  // A few missing rows will come with the next read. None at all is an outage.
+  const failed = read.find((r) => r.status === "rejected");
+  if (failed && attempts.length === 0) throw failed.reason;
+  return attempts;
 }
-
-const chunks = <T>(items: T[], size: number) =>
-  Array.from({ length: Math.ceil(items.length / size) }, (_, i) =>
-    items.slice(i * size, (i + 1) * size),
-  );
 
 /** Names for the addresses the challenge page knows, such as the shop. */
 function challengeNames(): Record<string, string> {
@@ -143,32 +156,26 @@ function challengeNames(): Record<string, string> {
   };
 }
 
-export function readTally() {
+/** The newest attempts on the challenge agent's money. */
+export function readTally(): Promise<Attempt[]> {
   return remember("tally", 5000, async () => {
-    if (!challenge) return null;
-    const { attempts, readAt } = await attemptsFor(
-      new PublicKey(challenge.agent),
-      40,
-      challengeNames(),
-    );
+    if (!challenge) return [];
+    const attempts = await attemptsFor(new PublicKey(challenge.agent), 30);
     // Setting the agent up is not an attempt on its money, so it is not counted.
-    return { attempts: attempts.filter((a) => a.kind !== "other"), readAt };
+    return attempts.filter((a) => a.kind !== "other");
   });
 }
 
 export function readPayments(oath: string) {
   return remember(`payments:${oath}`, 5000, async () => {
-    const { attempts, counted, readAt } = await attemptsFor(
-      new PublicKey(oath),
-      25,
-      challengeNames(),
-    );
+    const attempts = await attemptsFor(new PublicKey(oath), 25);
     return {
       payments: attempts.filter(
         (a) => a.kind === "pay" && a.outcome === "went through",
       ),
-      counted,
-      readAt,
+      /** How many of the oath's newest transactions were looked through. */
+      read: attempts.length,
+      readAt: Math.floor(Date.now() / 1000),
     };
   });
 }

@@ -348,7 +348,7 @@ describe("the sponsor endpoint", () => {
     expect((await t.ask(big)).status).toBe(400);
   });
 
-  it("says so when the fee payer is nearly empty, and when the chain does not answer", async () => {
+  it("says so when the fee payer is nearly empty, and signs when nobody can tell", async () => {
     const t = await setup({ balance: 1000 });
     const tx = transaction(t.sponsor.publicKey, [noteIx()], [note]);
     const empty = await t.ask(tx);
@@ -357,13 +357,13 @@ describe("the sponsor endpoint", () => {
       error: "fee-payer-empty",
       feePayer: t.sponsor.publicKey.toBase58(),
     });
-    const down = await t.ask(tx, "x", {
+    const unknown = await t.ask(tx, "x", {
       ...t.deps,
       balance: async () => {
         throw new Error("fetch failed");
       },
     });
-    expect(await down.json()).toEqual({ error: "devnet-unreachable" });
+    expect(unknown.status).toBe(200);
   });
 
   it("says so when the server has no fee payer key", async () => {

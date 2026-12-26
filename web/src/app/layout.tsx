@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { ThemeToggle, themeScript } from "@/components/ThemeToggle";
 import { challenge } from "@/lib/challenge";
+import { SITE_URL } from "@/lib/config";
 
 import "./globals.css";
 import styles from "./layout.module.css";
@@ -23,11 +24,7 @@ const martian = Martian_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.VERCEL_PROJECT_PRODUCTION_URL
-      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-      : "http://localhost:42013",
-  ),
+  metadataBase: new URL(SITE_URL),
   title: {
     default: "Oath: try to steal an AI agent's money",
     template: "%s | Oath",

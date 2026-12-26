@@ -91,13 +91,12 @@ export async function handleSponsor(
   const shared = Math.max(everyone.take("all"), perDay.take("all"));
   if (shared > 0) return limited(shared);
 
-  let lamports: number;
-  try {
-    lamports = await balance(sponsor.publicKey.toBase58());
-  } catch {
-    return json({ error: "devnet-unreachable" }, 503);
-  }
-  if (lamports < MIN_SPONSOR_LAMPORTS) {
+  // Only so that an empty fee payer can say it is empty. A node too busy to
+  // answer this may still take the transaction.
+  const lamports = await balance(sponsor.publicKey.toBase58()).catch(
+    () => null,
+  );
+  if (lamports !== null && lamports < MIN_SPONSOR_LAMPORTS) {
     return json(
       { error: "fee-payer-empty", feePayer: sponsor.publicKey.toBase58() },
       503,

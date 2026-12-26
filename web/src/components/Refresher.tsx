@@ -1,16 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
 
-/** Reloads the page's server data every few seconds while the tab is visible. */
+import { useWhileWatching } from "@/lib/while-watching";
+
+/** Reloads the page's server data every few seconds while somebody is looking. */
 export function Refresher({ seconds = 10 }: { seconds?: number }) {
   const router = useRouter();
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") router.refresh();
-    }, seconds * 1000);
-    return () => clearInterval(timer);
-  }, [router, seconds]);
+  useWhileWatching(() => router.refresh(), seconds);
   return null;
 }

@@ -19,8 +19,6 @@ export const metadata: Metadata = {
     "Use Oath from an agent, from code, or in a shop. Every error the program can return and what to do about it.",
 };
 
-export const dynamic = "force-dynamic";
-
 const SECTIONS = [
   ["try-it", "Try it in a minute"],
   ["devnet", "Use it on devnet"],

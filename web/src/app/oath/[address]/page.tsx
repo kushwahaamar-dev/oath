@@ -1,3 +1,4 @@
+import type { OathAccountView } from "@oath-protocol/sdk";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -16,6 +17,7 @@ import {
   type Note as NoteData,
   readNote,
   readPayments,
+  readSubOaths,
 } from "@/lib/chain";
 import { explorerAddress, explorerTx, RPC_URL } from "@/lib/config";
 import { ago, dollars, longDate, shortAddress } from "@/lib/format";
@@ -91,7 +93,7 @@ function Read({ address, note }: { address: string; note: NoteData }) {
 
   return (
     <div className={styles.page}>
-      <Refresher seconds={15} />
+      <Refresher seconds={30} />
       <header className={styles.head}>
         <h1>Oath {shortAddress(address)}</h1>
         <p className={styles.state} data-status={status}>
@@ -179,28 +181,9 @@ function Read({ address, note }: { address: string; note: NoteData }) {
       </Section>
 
       <Section id="subs" title="Sub-agents">
-        {note.children.length === 0 ? (
-          <p>
-            None.{" "}
-            {oath.allowedActionTypes.includes("Delegate")
-              ? "The agent is allowed to hire sub-agents but has not."
-              : "This oath does not let the agent hire sub-agents."}
-          </p>
-        ) : (
-          <ul className={styles.subs}>
-            {note.children.map((child) => {
-              const state = effectiveStatus(child, note.readAt, live);
-              return (
-                <li key={child.oathPda.toBase58()}>
-                  <Link href={`/oath/${child.oathPda.toBase58()}`}>
-                    {shortAddress(child.oathPda.toBase58())}
-                  </Link>
-                  {`: ${dollars(child.spendCap - child.spent)} left of ${dollars(child.spendCap)}, until ${longDate(child.expiry)}, ${state.toLowerCase()}.`}
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        <Suspense fallback={<p>Reading the chain.</p>}>
+          <SubAgents oath={oath} live={live} now={note.readAt} />
+        </Suspense>
       </Section>
 
       <Section id="payments" title="Payments">
@@ -225,6 +208,44 @@ function Read({ address, note }: { address: string; note: NoteData }) {
   );
 }
 
+async function SubAgents({
+  oath,
+  live,
+  now,
+}: {
+  oath: OathAccountView;
+  live: boolean;
+  now: number;
+}) {
+  const subs = await readSubOaths(oath).catch(() => null);
+  if (!subs) return <Unreachable what="the sub-agents" />;
+  if (subs.length === 0) {
+    return (
+      <p>
+        None.{" "}
+        {oath.allowedActionTypes.includes("Delegate")
+          ? "The agent is allowed to hire sub-agents but has not."
+          : "This oath does not let the agent hire sub-agents."}
+      </p>
+    );
+  }
+  return (
+    <ul className={styles.subs}>
+      {subs.map((sub) => {
+        const state = effectiveStatus(sub, now, live);
+        return (
+          <li key={sub.oathPda.toBase58()}>
+            <Link href={`/oath/${sub.oathPda.toBase58()}`}>
+              {shortAddress(sub.oathPda.toBase58())}
+            </Link>
+            {`: ${dollars(sub.spendCap - sub.spent)} left of ${dollars(sub.spendCap)}, until ${longDate(sub.expiry)}, ${state.toLowerCase()}.`}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 async function Payments({ address }: { address: string }) {
   const result = await readPayments(address).catch(() => null);
   if (!result) return <Unreachable what="the payments" />;
@@ -232,8 +253,7 @@ async function Payments({ address }: { address: string }) {
   if (result.payments.length === 0) {
     return (
       <p>
-        No payments yet in the last {result.counted.toLocaleString("en-US")}{" "}
-        transactions of this oath.
+        No payments yet in the last {result.read} transactions of this oath.
       </p>
     );
   }
@@ -255,8 +275,8 @@ async function Payments({ address }: { address: string }) {
         ))}
       </ol>
       <p className={styles.note}>
-        Read from the chain: the newest payments among the last{" "}
-        {result.counted.toLocaleString("en-US")} transactions of this oath.
+        Read from the chain: the newest payments among the last {result.read}{" "}
+        transactions of this oath.
       </p>
     </>
   );

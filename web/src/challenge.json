@@ -1,1 +1,13 @@
-{}
+{
+  "programId": "2Uvqbnt6kiaB7Y3AHhtS2FLWRFrJweRebtErSQE2kPmy",
+  "owner": "6PJDxuu3SrEP1AeTHdv43mQmuxKiTHCVEzXYHXzcdbUw",
+  "shop": "6PJDxuu3SrEP1AeTHdv43mQmuxKiTHCVEzXYHXzcdbUw",
+  "mint": "yLbn9wSs4iW3awyK5cUyevwV7XbBZbQhW6MztUp7DVN",
+  "circleUsdc": ["4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"],
+  "agent": "F19WDHnAyw19BJ7h4Coue5V1rwsxpW5NmiRxL7ZSADzp",
+  "agentSecretKey": "4zb8sjMTJEXk1r7VBCBMRE3orLacphD6JUCrFAT7ovmMidjytSJ5fMTFv4ZS9d7jtuivrnC5pxZVhdaKnUnefUUx",
+  "oath": "5nsXPp1gouXBTpkJeYbKAnBqd62whghGtpUhnPBnzBQn",
+  "oathId": "1798204909556",
+  "purse": "2MdQnsPdY3uYXSGZjp9ya589jYLZJuBZxwAv2ZtipwYT",
+  "thief": "CHeURaSz5FUXkugAXDThFexpMKbXn9V6dcbmgY2qNqru"
+}

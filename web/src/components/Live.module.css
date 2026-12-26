@@ -1,0 +1,10 @@
+.block {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.read {
+  font-size: 0.92rem;
+  color: var(--ink-soft);
+  max-width: 78ch;
+}

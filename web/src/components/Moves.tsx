@@ -101,8 +101,9 @@ function Answer({ state }: { state: State }) {
   if (outcome.kind === "shop-failed") {
     return (
       <p className={styles.said}>
-        The shop could not serve the report (it answered {outcome.status}), so
-        nothing was paid. Try again in a moment.
+        The shop did not serve the report (it answered {outcome.status}). If
+        your $0.50 went through all the same, it is in the list below. Try again
+        in a moment.
       </p>
     );
   }

@@ -1,18 +1,17 @@
-import { describe } from "@/lib/attempt-text";
-import { readTally } from "@/lib/chain";
 import { explorerTx } from "@/lib/config";
-import { ago, dollars } from "@/lib/format";
+import { ago } from "@/lib/format";
+import type { LiveAttempt } from "@/lib/live";
 
 import styles from "./Tally.module.css";
-import { Unreachable } from "./Unreachable";
 
-/** Recent attempts, counted from the chain and nowhere else. */
-export async function Tally() {
-  const tally = await readTally().catch(() => "down" as const);
-  if (tally === "down") return <Unreachable what="the list of attempts" />;
-  if (!tally) return null;
-
-  const { attempts: shown, readAt: now } = tally;
+/** Recent attempts, counted from the chain and nowhere else. `now` is when it was read. */
+export function Tally({
+  attempts: shown,
+  now,
+}: {
+  attempts: LiveAttempt[];
+  now: number;
+}) {
   if (shown.length === 0) {
     return (
       <p className={styles.empty}>
@@ -21,17 +20,17 @@ export async function Tally() {
       </p>
     );
   }
-  const refused = shown.filter((a) => a.outcome === "refused").length;
+  const refused = shown.filter((a) => a.refused).length;
   const first = shown.slice(0, 8);
   const rest = shown.slice(8);
-  const row = (a: (typeof shown)[number]) => (
+  const row = (a: LiveAttempt) => (
     <li key={a.signature} className={styles.row}>
       <span className={styles.when}>
         {a.time ? ago(a.time, now) : "a moment ago"}
       </span>
-      <span className={styles.what}>{describe(a, dollars)}</span>
-      <span className={styles.result} data-refused={a.outcome === "refused"}>
-        {a.outcome === "refused" ? (
+      <span className={styles.what}>{a.what}</span>
+      <span className={styles.result} data-refused={a.refused}>
+        {a.refused ? (
           <>
             <strong className={styles.refused}>Refused</strong> {a.said}
             <code>{a.error}</code>

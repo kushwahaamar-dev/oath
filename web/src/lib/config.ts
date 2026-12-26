@@ -8,6 +8,11 @@ export const SPARE_RPC_URL = isDevnet
   ? "https://devnet.rpcpool.com"
   : undefined;
 
+/** Where this site lives, for the links that have to be whole. */
+export const SITE_URL = process.env.VERCEL_PROJECT_PRODUCTION_URL
+  ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+  : "http://localhost:42013";
+
 export const explorerTx = (signature: string) =>
   `https://explorer.solana.com/tx/${signature}?${clusterQuery()}`;
 

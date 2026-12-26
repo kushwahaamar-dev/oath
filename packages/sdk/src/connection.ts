@@ -44,11 +44,11 @@ export async function waitForTransaction(
     if (status?.confirmationStatus && status.confirmationStatus !== "processed")
       return status;
     if (
-      tries % 8 === 0 &&
+      tries % 5 === 0 &&
       (await connection.getBlockHeight()) > lastValidBlockHeight
     )
       return null;
-    // Quick at first, then once a second: public nodes count the questions.
-    await sleep(Math.min(1000, 300 * tries));
+    // Slower each time: a public node takes about ten of these in ten seconds.
+    await sleep(Math.min(2000, 500 * 1.5 ** (tries - 1)));
   }
 }

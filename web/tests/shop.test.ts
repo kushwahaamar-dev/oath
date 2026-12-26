@@ -4,9 +4,10 @@ import {
   type PaymentRequired,
   readSettlement,
 } from "@oath-protocol/sdk";
-import { describe, expect, it } from "vitest";
+import { createServer } from "node:http";
+import { afterAll, describe, expect, it } from "vitest";
 
-import { buildShop } from "../src/lib/shop";
+import { askInTurn, buildShop } from "../src/lib/shop";
 import { fetchSpaceWeather, type SpaceWeather } from "../src/lib/weather";
 import { arena } from "./arena";
 
@@ -133,5 +134,38 @@ describe("the space weather report", () => {
     await expect(fetchSpaceWeather(get("noaa-scales.json"))).rejects.toThrow(
       /503/,
     );
+  });
+});
+
+describe("asking nodes in turn", () => {
+  const servers: ReturnType<typeof createServer>[] = [];
+  afterAll(() => servers.forEach((server) => server.close()));
+
+  /** A node that is busy this many times, then answers. */
+  async function node(busy: number) {
+    const seen = { asked: 0 };
+    const server = createServer((_, response) => {
+      const status = seen.asked++ < busy ? 429 : 200;
+      response.writeHead(status).end('{"jsonrpc":"2.0","id":"1","result":7}');
+    });
+    servers.push(server);
+    await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+    const { port } = server.address() as { port: number };
+    return { url: `http://127.0.0.1:${port}`, seen };
+  }
+  const question = {
+    payload: { jsonrpc: "2.0", id: "1", method: "getSlot", params: [] },
+  };
+
+  it("goes round until one answers", async () => {
+    const [first, spare] = [await node(9), await node(1)];
+    const answer = await askInTurn([first.url, spare.url])(question);
+    expect(answer).toMatchObject({ result: 7n });
+    expect([first.seen.asked, spare.seen.asked]).toEqual([2, 2]);
+  });
+
+  it("gives up in the end", async () => {
+    const busy = await node(99);
+    await expect(askInTurn([busy.url], 500)(question)).rejects.toThrow(/429/);
   });
 });

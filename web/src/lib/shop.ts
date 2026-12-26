@@ -37,13 +37,31 @@ export function buildShop(
   });
 }
 
-/** The payment library's own line to the chain. A busy node gets one more try, at the spare if there is one. */
-function shopRpc() {
-  const node = (url: string) => createDefaultRpcTransport({ url: devnet(url) });
-  const first = node(RPC_URL);
-  const second = node(SPARE_RPC_URL ?? RPC_URL);
-  return createSolanaRpcFromTransport(((request) =>
-    first(request).catch(() => second(request))) as RpcTransportDevnet);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Asks these nodes in turn until one answers, for up to `patienceMs`. Once a
+ * payment is sent the shop has to learn how it ended, and the payment library
+ * takes a busy node's refusal for a failed payment.
+ */
+export function askInTurn(urls: string[], patienceMs = 25_000) {
+  const nodes = urls.map((url) =>
+    createDefaultRpcTransport({ url: devnet(url) }),
+  );
+  return (async (request) => {
+    const giveUp = Date.now() + patienceMs;
+    // The library asks this four times a second, and a public node allows one.
+    const { method } = request.payload as { method?: string };
+    if (method === "getSignatureStatuses") await sleep(750);
+    for (let turn = 1; ; turn++) {
+      try {
+        return await nodes[(turn - 1) % nodes.length]!(request);
+      } catch (error) {
+        if (Date.now() > giveUp) throw error;
+        if (turn % nodes.length === 0) await sleep(1000);
+      }
+    }
+  }) as RpcTransportDevnet;
 }
 
 let shop: ReturnType<typeof buildShop> | undefined;
@@ -58,7 +76,11 @@ export async function getShop() {
     );
     shop = buildShop(
       // By network: given a connection alone, the library does not recognise it.
-      toFacilitatorSvmSigner(feePayer, { [X402_NETWORKS.devnet]: shopRpc() }),
+      toFacilitatorSvmSigner(feePayer, {
+        [X402_NETWORKS.devnet]: createSolanaRpcFromTransport(
+          askInTurn(SPARE_RPC_URL ? [RPC_URL, SPARE_RPC_URL] : [RPC_URL]),
+        ),
+      }),
       challenge,
       () => fetchSpaceWeather(),
     );

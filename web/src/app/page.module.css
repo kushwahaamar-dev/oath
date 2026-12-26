@@ -38,20 +38,8 @@
   box-shadow: 5px 5px 0 var(--ink-a);
 }
 
-.noteBlock {
-  display: grid;
-  gap: 0.8rem;
-}
-
-.intro,
-.plain {
+.intro {
   max-width: 62ch;
-}
-
-.read {
-  font-size: 0.92rem;
-  color: var(--ink-soft);
-  max-width: 78ch;
 }
 
 .yourWay {
